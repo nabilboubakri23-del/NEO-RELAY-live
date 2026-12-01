@@ -1,28 +1,55 @@
-import { int, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
+import { int, mysqlEnum, mysqlTable, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/mysql-core";
 
-/**
- * Core user table backing auth flow.
- * Extend this file with additional tables as your product grows.
- * Columns use camelCase to match both database fields and generated types.
- */
+/** Starter table retained for migration compatibility; Relay uses its own auth tables below. */
 export const users = mysqlTable("users", {
-  /**
-   * Surrogate primary key. Auto-incremented numeric value managed by the database.
-   * Use this for relations between tables.
-   */
   id: int("id").autoincrement().primaryKey(),
-  /** Manus OAuth identifier (openId) returned from the OAuth callback. Unique per user. */
   openId: varchar("openId", { length: 64 }).notNull().unique(),
   name: text("name"),
   email: varchar("email", { length: 320 }),
   loginMethod: varchar("loginMethod", { length: 64 }),
   role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
-  lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
+  createdAt: timestamp("createdAt", { mode: "date" }).defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt", { mode: "date" }).defaultNow().onUpdateNow().notNull(),
+  lastSignedIn: timestamp("lastSignedIn", { mode: "date" }).defaultNow().notNull(),
 });
+
+export const relayUsers = mysqlTable("relay_users", {
+  id: int("id").autoincrement().primaryKey(),
+  email: varchar("email", { length: 320 }).notNull().unique(),
+  passwordHash: varchar("password_hash", { length: 255 }),
+  googleSub: varchar("google_sub", { length: 255 }).unique(),
+  name: varchar("name", { length: 160 }).notNull(),
+  createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { mode: "date" }).defaultNow().onUpdateNow().notNull(),
+});
+
+export const relaySessions = mysqlTable("relay_sessions", {
+  tokenHash: varchar("token_hash", { length: 64 }).primaryKey(),
+  userId: int("user_id").notNull().references(() => relayUsers.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { mode: "date" }).notNull(),
+  createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+}, (table) => ({ userIdx: uniqueIndex("relay_sessions_user_token_idx").on(table.userId, table.tokenHash) }));
+
+export const relayOauthStates = mysqlTable("relay_oauth_states", {
+  stateHash: varchar("state_hash", { length: 64 }).primaryKey(),
+  nonceHash: varchar("nonce_hash", { length: 64 }).notNull(),
+  redirectUri: varchar("redirect_uri", { length: 1024 }).notNull(),
+  expiresAt: timestamp("expires_at", { mode: "date" }).notNull(),
+});
+
+export const botLinks = mysqlTable("relay_bot_links", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull().references(() => relayUsers.id, { onDelete: "cascade" }),
+  ownerNumber: varchar("owner_number", { length: 15 }).notNull().unique(),
+  provider: mysqlEnum("provider", ["whatsapp", "telegram"]).default("whatsapp").notNull(),
+  label: varchar("label", { length: 80 }),
+  linkStatus: varchar("link_status", { length: 16 }).default("active").notNull(),
+  pendingExpiresAt: timestamp("pending_expires_at", { mode: "date" }),
+  createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { mode: "date" }).defaultNow().onUpdateNow().notNull(),
+}, (table) => ({ userIdx: uniqueIndex("relay_bot_links_user_number_idx").on(table.userId, table.ownerNumber) }));
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
-
-// TODO: Add your tables here
+export type RelayUser = typeof relayUsers.$inferSelect;
+export type BotLink = typeof botLinks.$inferSelect;

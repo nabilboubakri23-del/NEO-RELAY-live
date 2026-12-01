@@ -8,6 +8,20 @@
       "when": 1788785580464,
       "tag": "0000_initial_users",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1796061242509,
+      "tag": "0001_relay_auth_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1796101474547,
+      "tag": "0002_relay_pending_link_claims",
+      "breakpoints": true
     }
   ]
 }
