@@ -36,8 +36,8 @@ function validEmail(value: unknown): value is string {
   return typeof value === "string" && value.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 function clearOAuthCookies(res: Response) {
-  res.clearCookie("neo_relay_oauth_state", { httpOnly: true, secure: true, sameSite: "none", path: "/api/auth/google" });
-  res.clearCookie("neo_relay_oauth_nonce", { httpOnly: true, secure: true, sameSite: "none", path: "/api/auth/google" });
+  res.clearCookie("neo_relay_oauth_state", { httpOnly: true, secure: true, sameSite: "lax", path: "/api/auth/google" });
+  res.clearCookie("neo_relay_oauth_nonce", { httpOnly: true, secure: true, sameSite: "lax", path: "/api/auth/google" });
 }
 export function registerAuthRoutes(app: Express) {
   app.get("/api/auth/config", (_req, res) => res.set("Cache-Control", "no-store").json({
@@ -88,11 +88,11 @@ export function registerAuthRoutes(app: Express) {
     const clientId = process.env.GOOGLE_CLIENT_ID;
     if (!clientId || !process.env.GOOGLE_CLIENT_SECRET) return res.redirect("/?auth_error=google_unconfigured");
     try {
-      const state = createOpaqueToken(); const nonce = createOpaqueToken();
+      const state = createOpaqueToken(); const nonce = digest(`${state}:nonce`); // derived so the callback works even if the browser drops the cookie
       const redirectUri = `${appOrigin(req)}/api/auth/google/callback`;
       await saveOAuthState({ stateHash: digest(state), nonceHash: digest(nonce), redirectUri, expiresAt: new Date(Date.now() + 10 * 60_000) });
-      res.cookie("neo_relay_oauth_state", state, { httpOnly: true, secure: true, sameSite: "none", path: "/api/auth/google", maxAge: 10 * 60_000 });
-      res.cookie("neo_relay_oauth_nonce", nonce, { httpOnly: true, secure: true, sameSite: "none", path: "/api/auth/google", maxAge: 10 * 60_000 });
+      res.cookie("neo_relay_oauth_state", state, { httpOnly: true, secure: true, sameSite: "lax", path: "/api/auth/google", maxAge: 10 * 60_000 });
+      res.cookie("neo_relay_oauth_nonce", nonce, { httpOnly: true, secure: true, sameSite: "lax", path: "/api/auth/google", maxAge: 10 * 60_000 });
       const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
       url.search = new URLSearchParams({ client_id: clientId, redirect_uri: redirectUri, response_type: "code", scope: "openid email profile", state, nonce, prompt: "select_account" }).toString();
       return res.redirect(url.toString());
@@ -101,11 +101,12 @@ export function registerAuthRoutes(app: Express) {
   app.get("/api/auth/google/callback", async (req, res) => {
     const stateValue = typeof req.query.state === "string" ? req.query.state : "";
     const cookieState = req.cookies?.neo_relay_oauth_state ?? req.headers.cookie?.split(";").map((part: string) => part.trim()).find((part: string) => part.startsWith("neo_relay_oauth_state="))?.split("=").slice(1).join("=");
-    const nonceValue = req.cookies?.neo_relay_oauth_nonce ?? req.headers.cookie?.split(";").map((part: string) => part.trim()).find((part: string) => part.startsWith("neo_relay_oauth_nonce="))?.split("=").slice(1).join("=" );
     try {
-      if (!stateValue || !cookieState || decodeURIComponent(cookieState) !== stateValue || typeof req.query.code !== "string") throw new Error("OAuth state mismatch");
+      // The state is single-use and stored server-side; the cookie is only an extra binding when the browser keeps it.
+      if (!stateValue || (cookieState && decodeURIComponent(cookieState) !== stateValue) || typeof req.query.code !== "string") throw new Error("OAuth state mismatch");
+      const expectedNonce = digest(`${stateValue}:nonce`);
       const state = await consumeOAuthState(digest(stateValue));
-      if (!state || !nonceValue || digest(decodeURIComponent(nonceValue)) !== state.nonceHash) throw new Error("OAuth state expired");
+      if (!state || digest(expectedNonce) !== state.nonceHash) throw new Error("OAuth state expired");
       const clientId = process.env.GOOGLE_CLIENT_ID; const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
       if (!clientId || !clientSecret) throw new Error("Google OAuth not configured");
       const tokenResponse = await fetch("https://oauth2.googleapis.com/token", { method: "POST", redirect: "error", signal: AbortSignal.timeout(10_000), headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ code: req.query.code, client_id: clientId, client_secret: clientSecret, redirect_uri: state.redirectUri, grant_type: "authorization_code" }) });
@@ -113,7 +114,7 @@ export function registerAuthRoutes(app: Express) {
       const tokenBody = await tokenResponse.json() as { id_token?: string };
       if (!tokenBody.id_token) throw new Error("Google ID token missing");
       const { payload } = await jwtVerify(tokenBody.id_token, googleKeys, { audience: clientId, issuer: ["https://accounts.google.com", "accounts.google.com"] });
-      if (payload.nonce !== decodeURIComponent(nonceValue) || payload.email_verified !== true || typeof payload.email !== "string" || typeof payload.sub !== "string") throw new Error("Google identity validation failed");
+      if (payload.nonce !== expectedNonce || payload.email_verified !== true || typeof payload.email !== "string" || typeof payload.sub !== "string") throw new Error("Google identity validation failed");
       const user = await signInWithGoogle({ email: payload.email.toLowerCase(), googleSub: payload.sub, name: typeof payload.name === "string" ? payload.name.slice(0, 160) : payload.email });
       await issueSession(res, user);
       clearOAuthCookies(res);

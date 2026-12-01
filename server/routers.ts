@@ -56,6 +56,7 @@ export const appRouter = router({
       } catch (error) {
         if (link?.linkStatus === "pending") await releasePendingBotLink(ctx.user.id, link.id).catch(() => {});
         const code = (error as Error).message;
+        console.warn("[Bot] start failed:", code);
         throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: code === "BOT_CONTROL_NOT_CONFIGURED" ? "واجهة البوت غير مهيأة بعد. يلزم إعداد رابط API ورمزه في الأسرار." : "تعذر الاتصال بخادم البوت. تحقق من إعداد API وحالته." });
       }
     }),
