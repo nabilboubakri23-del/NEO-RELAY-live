@@ -1,6 +1,8 @@
 import { and, eq, gt, lte, lt } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
+// @ts-ignore plain ESM helper shared with scripts/migrate.mjs
+import { mysqlOptions } from "../scripts/dbOptions.mjs";
 import { botLinks, relayOauthStates, relaySessions, relayUsers, users, type BotLink, type InsertUser, type RelayUser, type User } from "../drizzle/schema";
 
 const IDLE_TIMEOUT_MS = 240_000;
@@ -17,8 +19,9 @@ function isReadStatement(query: unknown): boolean {
 }
 
 function createDb(uri: string) {
+  const { _database, ...connection } = mysqlOptions(uri);
   const pool = mysql.createPool({
-    uri,
+    ...connection,
     connectionLimit: 10,
     maxIdle: 5,
     idleTimeout: IDLE_TIMEOUT_MS,
