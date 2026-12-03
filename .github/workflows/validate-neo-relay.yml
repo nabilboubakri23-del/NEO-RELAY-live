@@ -2,6 +2,7 @@ name: Validate NEO RELAY
 on:
   push:
     branches:
+      - main
       - design/neo-relay-control-center
   pull_request:
     branches:
