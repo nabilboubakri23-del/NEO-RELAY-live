@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Activity, AlertTriangle, Database, Download, KeyRound, LockKeyhole, LogOut, Play, RefreshCw, ShieldCheck, Trash2, UserRound, Users, Wifi, WifiOff, X } from "lucide-react";
+import { Activity, AlertTriangle, Database, Download, Eye, EyeOff, KeyRound, LockKeyhole, LogOut, Play, RefreshCw, ShieldCheck, Trash2, UserRound, Users, Wifi, WifiOff, X } from "lucide-react";
 
 type Locale = "ar" | "en";
 type AdminStatus = { allowed: boolean; unlocked: boolean };
@@ -38,6 +38,7 @@ export default function AdminPanel({ locale }: { locale: Locale }) {
   const [status, setStatus] = useState<AdminStatus | null>(null);
   const [checking, setChecking] = useState(true);
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionKey, setActionKey] = useState("");
   const [error, setError] = useState("");
@@ -75,7 +76,7 @@ export default function AdminPanel({ locale }: { locale: Locale }) {
     setBusy(true); setError("");
     try {
       await api("/api/admin/unlock", { method: "POST", body: JSON.stringify({ password }) });
-      setPassword(""); setStatus({ allowed: true, unlocked: true });
+      setPassword(""); setShowPassword(false); setStatus({ allowed: true, unlocked: true });
     } catch (e) { setError((e as Error).message || t.actionFailed); }
     finally { setBusy(false); }
   }
@@ -109,7 +110,8 @@ export default function AdminPanel({ locale }: { locale: Locale }) {
   if (!status.unlocked) return <section className="admin-unlock-wrap">
     <form className="admin-card admin-unlock" onSubmit={unlock}>
       <span className="admin-icon"><KeyRound size={21} /></span><span className="eyebrow">NEO RELAY · {t.owner}</span><h2>{t.unlockTitle}</h2><p>{t.unlockText}</p>
-      <label>{t.password}<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required maxLength={256} autoFocus /></label>
+      <label htmlFor="admin-password">{t.password}</label>
+      <div className="admin-password-field"><input id="admin-password" type={showPassword ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required maxLength={256} autoFocus /><button type="button" className="admin-password-toggle" onClick={() => setShowPassword((visible) => !visible)} aria-label={locale === "ar" ? (showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور") : (showPassword ? "Hide password" : "Show password")} aria-pressed={showPassword}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></div>
       {error && <div className="admin-error" role="alert">{error}</div>}
       <button className="primary-button admin-submit" disabled={busy}>{busy ? t.unlocking : <><ShieldCheck size={16} />{t.unlock}</>}</button>
       <small><LockKeyhole size={14} />{t.secureNote}</small>

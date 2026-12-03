@@ -389,5 +389,10 @@ button:disabled{cursor:not-allowed;opacity:.5}
 .admin-pairing b{font:700 21px Inter,sans-serif;letter-spacing:.12em;color:var(--text)}
 .admin-footnote{display:flex;align-items:flex-start;gap:7px;margin:14px 0 0;color:var(--muted);font-size:9px;line-height:1.7}
 .admin-footnote svg{flex:none;color:var(--green)}
+.admin-password-field{position:relative;display:block}
+.admin-password-field input{padding-inline-end:44px}
+.admin-password-toggle{position:absolute;inset-inline-end:6px;top:50%;transform:translateY(-50%);width:31px;height:31px;display:grid;place-items:center;border:0;border-radius:7px;background:transparent;color:var(--muted)}
+.admin-password-toggle:hover{background:var(--surface-soft);color:var(--text)}
+.admin-password-toggle:focus-visible{outline:2px solid var(--green);outline-offset:1px}
 @media(max-width:850px){.admin-heading{align-items:flex-start}.admin-toolbar{gap:5px}.admin-stats{gap:8px}}
 @media(max-width:680px){.admin-heading{display:grid;grid-template-columns:1fr;gap:13px}.admin-toolbar{justify-content:flex-start}.admin-toolbar .table-action{font-size:8px;padding:6px 7px}.admin-stats{grid-template-columns:1fr 1fr}.admin-stat:last-child{grid-column:1/-1}.admin-stat{padding:11px}.admin-stat b{font-size:18px}.admin-unlock{padding:22px}.admin-section-title{padding:13px}.admin-table{min-width:690px}.admin-denied{margin:18px auto;padding:20px}}
