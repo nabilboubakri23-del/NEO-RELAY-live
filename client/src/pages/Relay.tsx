@@ -136,7 +136,7 @@ const COPY = {
 } as const;
 
 function Brand() {
-  return <div className="brand"><span className="brand-mark"><span /></span><span className="brand-word">NEO <b>RELAY</b></span></div>;
+  return <div className="brand"><img className="brand-mark" src="/neo-relay-profile.webp" alt="NEO RELAY" /><span className="brand-word">NEO <b>RELAY</b></span></div>;
 }
 function GoogleIcon() {
   return <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.1v5h6.7c3.9-3.6 6-8.8 6-14.8z"/><path fill="#34A853" d="M24 44c5.5 0 10.2-1.8 13.6-4.8l-6.7-5c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.7v5.1A20 20 0 0 0 24 44z"/><path fill="#FBBC05" d="M12.6 27.8a12 12 0 0 1 0-7.6v-5.1H5.7a20 20 0 0 0 0 17.8l6.9-5.1z"/><path fill="#EA4335" d="M24 11.8c3 0 5.7 1 7.8 3l5.9-5.9C34.2 5.7 29.5 4 24 4A20 20 0 0 0 5.7 15.1l6.9 5.1C14.2 15.4 18.7 11.8 24 11.8z"/></svg>;
@@ -289,11 +289,11 @@ export default function Relay() {
   return <div className={"app-shell " + (darkMode ? "theme-dark " : "") + (compactMode ? "compact-mode " : "") + (sidebarCollapsed ? "sidebar-collapsed" : "")} dir={locale === "ar" ? "rtl" : "ltr"}>
     <aside className="sidebar">
       <div className="sidebar-brand-row"><Brand /><button className="sidebar-toggle" onClick={() => setSidebarCollapsed(v => !v)} aria-label={t.collapseSidebar}><Menu size={17} /></button></div>
-      <div className="workspace-switch"><span className="workspace-avatar">{user.name?.slice(0, 1) || "N"}</span><span><b>{user.name || "NEO RELAY"}</b><small>{t.brandLine}</small></span><ChevronDown size={15} /></div>
+      <div className="workspace-switch"><img className="workspace-avatar" src="/neo-relay-profile.webp" alt="NEO RELAY" /><span><b>{user.name || "NEO RELAY"}</b><small>{t.brandLine}</small></span><ChevronDown size={15} /></div>
       {renderNav()}
       <div className="sidebar-bottom">
         <div className="help-card"><Sparkles size={16} /><b>{t.safeSpace}</b><p>{t.safeSpaceText}</p></div>
-        <button className="user-card" onClick={logout}><span className="user-avatar">{user.name?.slice(0, 1) || "N"}</span><span><b>{user.name}</b><small>{user.email}</small></span><LogOut size={16} /></button>
+        <button className="user-card" onClick={logout}><img className="user-avatar" src="/neo-relay-profile.webp" alt="NEO RELAY" /><span><b>{user.name}</b><small>{user.email}</small></span><LogOut size={16} /></button>
       </div>
     </aside>
 
