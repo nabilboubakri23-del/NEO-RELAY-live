@@ -20,7 +20,7 @@ type Copy = { [K in keyof typeof COPY.ar]: string };
 const orb = "/neo-relay-orb.webp";
 const COPY = {
   ar: {
-    brandLine: "مساحة اتصالات مستقلة",
+    brandLine: "مساحة اتصالات مستقلة", more: "المزيد", manage: "الإدارة", system: "النظام",
     overview: "نظرة عامة", sessions: "الجلسات", activity: "النشاط", bots: "البوتات الفرعية",
     analytics: "التحليلات", settings: "الإعدادات", help: "المساعدة", workspace: "مساحة العمل",
     integrations: "الخدمات", whatsapp: "WhatsApp", telegramSoon: "Telegram · قريباً",
@@ -76,7 +76,7 @@ const COPY = {
     desktopHint: "مصمم للشاشات الكبيرة والهاتف", statusHint: "تحديث تلقائي لحالة الاتصال"
   },
   en: {
-    brandLine: "Private connection workspace",
+    brandLine: "Private connection workspace", more: "More", manage: "Manage", system: "System",
     overview: "Overview", sessions: "Sessions", activity: "Activity", bots: "Sub-bots",
     analytics: "Analytics", settings: "Settings", help: "Help", workspace: "Workspace",
     integrations: "Integrations", whatsapp: "WhatsApp", telegramSoon: "Telegram · Soon",
@@ -288,7 +288,7 @@ export default function Relay() {
     { id: "help", label: t.help, icon: <CircleHelp size={18} />, group: "system" }
   ];
   const renderNav = () => <>{(["main", "manage", "system"] as const).map(group => <div className="nav-group" key={group}>
-    <span className="nav-label">{group === "main" ? t.workspace : group === "manage" ? t.connections : t.settings}</span>
+    <span className="nav-label">{group === "main" ? t.workspace : group === "manage" ? t.manage : t.system}</span>
     {navItems.filter(item => item.group === group).map(item => <button key={item.id} className={"nav-item " + (page === item.id ? "active" : "")} onClick={() => navigate(item.id)}>{item.icon}<span>{item.label}</span>{page === item.id && <i className="nav-current" />}</button>)}
   </div>)}</>;
 
@@ -388,7 +388,7 @@ export default function Relay() {
       <button className={page === "sessions" ? "active" : ""} onClick={() => navigate("sessions")}><Link2 size={18} /><span>{t.sessions}</span></button>
       <button className={page === "bots" ? "active" : ""} onClick={() => navigate("bots")}><Bot size={18} /><span>{t.bots}</span></button>
       <button className={page === "settings" ? "active" : ""} onClick={() => navigate("settings")}><Settings size={18} /><span>{t.settings}</span></button>
-      <button onClick={() => setShowMobileMenu(true)}><Menu size={18} /><span>{t.help}</span></button>
+      <button onClick={() => setShowMobileMenu(true)}><Menu size={18} /><span>{t.more}</span></button>
     </nav>
 
     {showAdd && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowAdd(false); }}><section className="connect-modal" dir={locale === "ar" ? "rtl" : "ltr"}><button className="modal-close" onClick={() => setShowAdd(false)}><X size={18} /></button><span className="eyebrow">{t.newConnection}</span><h2>{t.addWhatsapp}</h2><p>{t.numberWithCode}</p><label>{t.phone}<input dir="ltr" inputMode="tel" placeholder="212600000000" value={phone} onChange={e => setPhone(e.target.value.replace(/[^0-9+]/g, ""))} /></label><div className="method-label">{t.method}</div><div className="method-switch"><button className={method === "qr" ? "chosen" : ""} onClick={() => setMethod("qr")}><QrCode size={18} /><b>{t.qrMethod}</b><small>{t.scanWhatsapp}</small></button><button className={method === "phone" ? "chosen" : ""} onClick={() => setMethod("phone")}><Smartphone size={18} /><b>{t.phoneMethod}</b><small>{t.oneTimeCode}</small></button></div>{error && <div className="form-error">{error}</div>}<div className="modal-note"><Clock3 size={15} />{t.maxFourHours}</div><button className="primary-button modal-submit" disabled={start.isPending || phone.replace(/[^0-9]/g, "").length < 7} onClick={() => start.mutate({ ownerNumber: phone, method })}>{start.isPending ? t.connectingNow : t.continue}<ArrowDownLeft size={16} /></button></section></div>}
