@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import {
   Activity, ArrowDownLeft, ArrowUpRight, BarChart3, Bell, Bot, Check,
@@ -15,7 +15,7 @@ type Session = { state: string; method: string | null; expiresAt: string | null;
 type LinkItem = { id: number; provider: string; number: string; label: string | null; linkStatus: "active" | "pending"; session: Session };
 type Locale = "ar" | "en";
 type Page = "overview" | "sessions" | "activity" | "bots" | "analytics" | "settings" | "help";
-type Copy = typeof COPY.ar;
+type Copy = { [K in keyof typeof COPY.ar]: string };
 
 const orb = "/neo-relay-orb.webp";
 const COPY = {
@@ -168,6 +168,7 @@ export default function Relay() {
   const [statusFilter, setStatusFilter] = useState<"all" | "connected" | "connecting" | "offline">("all");
   const [showMobileMenu, setShowMobileMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
   const utils = trpc.useUtils();
   const list = trpc.subbots.list.useQuery(undefined, { enabled: Boolean(user), refetchInterval: 7000 });
   const start = trpc.subbots.start.useMutation({
@@ -206,6 +207,17 @@ export default function Relay() {
     document.documentElement.lang = locale;
     document.documentElement.dir = locale === "ar" ? "rtl" : "ltr";
   }, [locale]);
+
+  useEffect(() => {
+    const onShortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onShortcut);
+    return () => window.removeEventListener("keydown", onShortcut);
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -250,7 +262,10 @@ export default function Relay() {
     return "offline";
   }
   function renderTable(items: LinkItem[], compact = false) {
-    if (!items.length) return <div className="empty-state"><div className="empty-icon"><Bot size={21} /></div><h3>{searchQuery ? t.noResults : t.noBots}</h3><p>{searchQuery ? t.noResultsText : t.noBotsText}</p>{!searchQuery && <button className="primary-button" onClick={openAdd}><Plus size={16} />{t.addBot}</button>}</div>;
+    if (!items.length) {
+      const hasFilter = Boolean(searchQuery) || statusFilter !== "all";
+      return <div className="empty-state"><div className="empty-icon"><Bot size={21} /></div><h3>{hasFilter ? t.noResults : t.noBots}</h3><p>{hasFilter ? t.noResultsText : t.noBotsText}</p>{!hasFilter && <button className="primary-button" onClick={openAdd}><Plus size={16} />{t.addBot}</button>}</div>;
+    }
     return <div className="table-wrap"><table className={compact ? "bot-table compact-table" : "bot-table"}><thead><tr><th>{t.bot}</th><th>{t.phone}</th><th>{t.status}</th><th>{t.method}</th><th>{t.expiry}</th><th>{t.actions}</th></tr></thead><tbody>
       {items.map(bot => <tr key={bot.id}>
         <td><span className="table-bot"><span className="table-bot-icon"><Smartphone size={16} /></span><span><b>{bot.label || t.whatsapp + " " + t.bot}</b><small>ID · {bot.id}</small></span></span></td>
@@ -316,8 +331,8 @@ export default function Relay() {
       <header className="topbar">
         <div className="topbar-start"><button className="mobile-menu-button icon-button" onClick={() => setShowMobileMenu(true)} aria-label={t.openMenu}><Menu size={19} /></button><div className="breadcrumb">{t.workspace}<span>/</span><b>{pageHeading}</b></div></div>
         <div className="topbar-actions">
-          <label className="global-search"><Search size={16} /><input aria-label={t.searchLabel} placeholder={t.search} value={searchQuery} onChange={e => setSearchQuery(e.target.value)} /><kbd>⌘ K</kbd></label>
-          <button className="icon-button notification-button" onClick={() => setShowNotifications(v => !v)} aria-label={t.notificationsButton}><Bell size={18} />{connectedBots.length > 0 && <i />}</button>
+          <label className="global-search"><Search size={16} /><input ref={searchRef} aria-label={t.searchLabel} placeholder={t.search} value={searchQuery} onChange={e => setSearchQuery(e.target.value)} /><kbd>⌘ K</kbd></label>
+          <button className="icon-button notification-button" onClick={() => setShowNotifications(v => !v)} aria-label={t.notificationsButton}><Bell size={18} /></button>
           <button className="primary-button top-add-button" onClick={openAdd}><Plus size={16} />{t.addBot}</button>
         </div>
       </header>
