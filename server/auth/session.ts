@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 import type { Request, Response } from "express";
 import { createSession, deleteSession, findSessionUser } from "../db";
 import type { RelayUser } from "../../drizzle/schema";
+import { isOwnerEmail } from "./access";
 
 const scrypt = promisify(nodeScrypt);
 export const RELAY_SESSION_COOKIE_NAME = "neo_relay_session";
@@ -43,16 +44,21 @@ function cookieValue(req: Request): string | undefined {
   return undefined;
 }
 export async function issueSession(res: Response, user: RelayUser): Promise<void> {
+  if (!isOwnerEmail(user.email)) throw new Error("ACCOUNT_NOT_ALLOWED");
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
   await createSession({ tokenHash: digest(token), userId: user.id, expiresAt });
   res.cookie(RELAY_SESSION_COOKIE_NAME, token, sessionCookieOptions());
 }
-export async function currentUser(req: Request): Promise<RelayUser | null> {
+export async function currentUserRaw(req: Request): Promise<RelayUser | null> {
   const token = cookieValue(req);
   if (!token || token.length > 128) return null;
   const found = await findSessionUser(digest(token));
   return found?.user ?? null;
+}
+export async function currentUser(req: Request): Promise<RelayUser | null> {
+  const user = await currentUserRaw(req);
+  return user && isOwnerEmail(user.email) ? user : null;
 }
 export async function revokeCurrentSession(req: Request, res: Response): Promise<void> {
   const token = cookieValue(req);

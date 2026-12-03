@@ -30,6 +30,13 @@ export const relaySessions = mysqlTable("relay_sessions", {
   createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
 }, (table) => ({ userIdx: uniqueIndex("relay_sessions_user_token_idx").on(table.userId, table.tokenHash) }));
 
+export const relayAdminAuthAttempts = mysqlTable("relay_admin_auth_attempts", {
+  userId: int("user_id").primaryKey().references(() => relayUsers.id, { onDelete: "cascade" }),
+  failureCount: int("failure_count").default(0).notNull(),
+  windowStartedAt: timestamp("window_started_at", { mode: "date" }).defaultNow().notNull(),
+  lockedUntil: timestamp("locked_until", { mode: "date" }),
+});
+
 export const relayOauthStates = mysqlTable("relay_oauth_states", {
   stateHash: varchar("state_hash", { length: 64 }).primaryKey(),
   nonceHash: varchar("nonce_hash", { length: 64 }).notNull(),

@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { activateBotLink, deleteBotLink, findBotLinkByOwnerNumber, listBotLinks, createPendingBotLink, releasePendingBotLink } from "./db";
+import { revokeAdminSession } from "./auth/admin";
 import { revokeCurrentSession, publicUser } from "./auth/session";
 import { whatsappClient, type RemoteSession } from "./connectors/whatsappClient";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
@@ -20,6 +21,7 @@ export const appRouter = router({
     me: publicProcedure.query(({ ctx }) => ctx.user ? publicUser(ctx.user) : null),
     logout: publicProcedure.mutation(async ({ ctx }) => {
       await revokeCurrentSession(ctx.req, ctx.res);
+      await revokeAdminSession(ctx.req, ctx.res);
       return { success: true } as const;
     }),
   }),

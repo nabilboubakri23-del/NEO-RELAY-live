@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { trpc } from "@/lib/trpc";
+import AdminPanel from "./AdminPanel";
 import {
   Activity, ArrowDownLeft, ArrowUpRight, BarChart3, Bell, Bot, Check,
   ChevronDown, CircleHelp, Clock3, Command, Grid2X2, Globe2, Home,
@@ -11,18 +12,18 @@ import {
 import "../relay.css";
 
 type User = { id: number; email: string; name: string };
-type PublicConfig = { googleEnabled: boolean; emailEnabled: boolean; botConfigured: boolean };
+type PublicConfig = { googleEnabled: boolean; botConfigured: boolean };
 type Session = { state: string; method: string | null; expiresAt: string | null; qrDataUrl: string | null; pairingCode: string | null; message: string | null } | null;
 type LinkItem = { id: number; provider: string; number: string; label: string | null; linkStatus: "active" | "pending"; session: Session };
 type Locale = "ar" | "en";
-type Page = "overview" | "sessions" | "activity" | "bots" | "analytics" | "settings" | "help";
+type Page = "overview" | "sessions" | "activity" | "bots" | "analytics" | "settings" | "help" | "admin";
 type Copy = { [K in keyof typeof COPY.ar]: string };
 
 const orb = "/neo-relay-orb.webp";
 const COPY = {
   ar: {
     brandLine: "مساحة اتصالات مستقلة", more: "المزيد", manage: "الإدارة", system: "النظام",
-    overview: "نظرة عامة", sessions: "الجلسات", activity: "النشاط", bots: "البوتات الفرعية",
+    overview: "نظرة عامة", sessions: "الجلسات", activity: "النشاط", bots: "البوتات الفرعية", admin: "لوحة الإدارة",
     analytics: "التحليلات", settings: "الإعدادات", help: "المساعدة", workspace: "مساحة العمل",
     integrations: "الخدمات", whatsapp: "WhatsApp", telegramSoon: "Telegram · قريباً",
     safeSpace: "اتصالاتك تحت سيطرتك", safeSpaceText: "إدارة واضحة لجلساتك واتصالاتك من مكان واحد.",
@@ -61,15 +62,15 @@ const COPY = {
     scanLinkedDevices: "امسح الرمز من الأجهزة المرتبطة في WhatsApp", sessionEnds: "ينتهي",
     durationFourHours: "المدة 4 ساعات", owner: "مالك", searchLabel: "البحث عن بوت", clearSearch: "مسح البحث",
     loginTitle: "عد إلى مساحة عملك", registerTitle: "ابدأ مساحة عملك",
-    loginSubtitle: "سجّل الدخول بأمان لإدارة جلساتك الخاصة.", registerSubtitle: "أنشئ حسابك لإدارة اتصالاتك المستقلة.",
+    loginSubtitle: "الدخول محصور بحساب المالك الموثّق فقط.", registerSubtitle: "أنشئ حسابك لإدارة اتصالاتك المستقلة.",
     platform: "منصة إدارة الاتصالات", fullName: "الاسم الكامل", yourName: "اسمك", email: "البريد الإلكتروني",
     password: "كلمة المرور", passwordMin: "12 حرفاً على الأقل", login: "تسجيل الدخول", register: "إنشاء الحساب",
     newUser: "مستخدم جديد؟", existingUser: "لديك حساب بالفعل؟", createAccount: "أنشئ حساباً",
     returnLogin: "سجّل الدخول", googleContinue: "المتابعة باستخدام Google", googleDisabled: "Google غير مهيّأ بعد",
-    orEmail: "أو باستخدام البريد الإلكتروني", secureNote: "حماية الجلسات مفعّلة · بيانات الدخول لا تظهر في اللوحة",
+    orEmail: "أو باستخدام البريد الإلكتروني", secureNote: "التحقق من الحساب عبر Google · الدخول محصور بالمالك",
     privacyFooter: "خصوصيتك أولاً", loading: "جارٍ تهيئة المساحة...", loginError: "تعذّر تسجيل الدخول",
     googleError: "تعذر إكمال تسجيل Google. تحقق من إعداد OAuth ثم حاول مجدداً.",
-    googleSetupError: "تسجيل Google غير مهيّأ بعد؛ يمكنك الدخول بالبريد الإلكتروني.",
+    googleSetupError: "تسجيل Google غير مهيّأ. يلزم تهيئة OAuth لحساب المالك قبل تسجيل الدخول.",
     genericError: "حدث خطأ. حاول مرة أخرى.", connect: "ربط", botStopped: "تم إرسال طلب إيقاف الجلسة.",
     connectedStatus: "متصل", connectingStatus: "قيد الربط", pendingStatus: "بانتظار الربط", offlineStatus: "غير متصل",
     today: "اليوم", noData: "لا توجد بيانات كافية بعد.", overviewSubtitle: "مركز التحكم في اتصالاتك المستقلة.",
@@ -78,7 +79,7 @@ const COPY = {
   },
   en: {
     brandLine: "Private connection workspace", more: "More", manage: "Manage", system: "System",
-    overview: "Overview", sessions: "Sessions", activity: "Activity", bots: "Sub-bots",
+    overview: "Overview", sessions: "Sessions", activity: "Activity", bots: "Sub-bots", admin: "Admin panel",
     analytics: "Analytics", settings: "Settings", help: "Help", workspace: "Workspace",
     integrations: "Integrations", whatsapp: "WhatsApp", telegramSoon: "Telegram · Soon",
     safeSpace: "Your connections, under control", safeSpaceText: "A clear workspace for managing sessions and connections in one place.",
@@ -117,15 +118,15 @@ const COPY = {
     scanLinkedDevices: "Scan from Linked Devices in WhatsApp", sessionEnds: "Expires",
     durationFourHours: "4-hour duration", owner: "Owner", searchLabel: "Search bots", clearSearch: "Clear search",
     loginTitle: "Welcome back", registerTitle: "Create your workspace",
-    loginSubtitle: "Sign in securely to manage your private sessions.", registerSubtitle: "Create an account to manage your independent connections.",
+    loginSubtitle: "Sign-in is restricted to the verified owner account.", registerSubtitle: "Create an account to manage your independent connections.",
     platform: "Connection management platform", fullName: "Full name", yourName: "Your name", email: "Email address",
     password: "Password", passwordMin: "At least 12 characters", login: "Sign in", register: "Create account",
     newUser: "New here?", existingUser: "Already have an account?", createAccount: "Create an account",
     returnLogin: "Sign in", googleContinue: "Continue with Google", googleDisabled: "Google is not configured",
-    orEmail: "Or continue with email", secureNote: "Session protection enabled · Credentials stay out of the dashboard",
+    orEmail: "Or continue with email", secureNote: "Google identity verified · Owner account only",
     privacyFooter: "Privacy first", loading: "Preparing your workspace...", loginError: "Unable to sign in",
     googleError: "Google sign-in could not be completed. Check OAuth configuration and try again.",
-    googleSetupError: "Google sign-in is not configured yet. You can use email instead.",
+    googleSetupError: "Google sign-in is not configured. Configure owner-account OAuth before signing in.",
     genericError: "Something went wrong. Please try again.", connect: "Connect", botStopped: "A request to stop the session was sent.",
     connectedStatus: "Connected", connectingStatus: "Connecting", pendingStatus: "Pending link", offlineStatus: "Offline",
     today: "Today", noData: "Not enough data yet.", overviewSubtitle: "Control center for your independent connections.",
@@ -144,19 +145,14 @@ function StatCard({ icon, label, value, note, accent }: { icon: ReactNode; label
   return <article className="stat-card"><span className="stat-icon">{icon}</span><span className="stat-label">{label}</span><strong>{value}</strong><span className={accent ? "stat-note positive" : "stat-note"}>{accent && <Check size={13} />} {note}</span></article>;
 }
 function pageTitle(page: Page, t: Copy) {
-  return ({ overview: t.overview, sessions: t.sessions, activity: t.activity, bots: t.bots, analytics: t.analytics, settings: t.settings, help: t.help })[page];
+  return ({ overview: t.overview, sessions: t.sessions, activity: t.activity, bots: t.bots, analytics: t.analytics, settings: t.settings, help: t.help, admin: t.admin })[page];
 }
 
 export default function Relay() {
   const [user, setUser] = useState<User | null>(null);
   const [publicConfig, setPublicConfig] = useState<PublicConfig | null>(null);
   const [loading, setLoading] = useState(true);
-  const [mode, setMode] = useState<"login" | "register">("login");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [name, setName] = useState("");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [phone, setPhone] = useState("");
   const [method, setMethod] = useState<"qr" | "phone">("qr");
@@ -192,7 +188,7 @@ export default function Relay() {
   }), [bots, searchQuery, statusFilter]);
 
   useEffect(() => {
-    fetch("/api/auth/config", { cache: "no-store" }).then(r => r.json()).then(setPublicConfig).catch(() => setPublicConfig({ googleEnabled: false, emailEnabled: true, botConfigured: false }));
+    fetch("/api/auth/config", { cache: "no-store" }).then(r => r.json()).then(setPublicConfig).catch(() => setPublicConfig({ googleEnabled: false, botConfigured: false }));
     fetch("/api/auth/me", { credentials: "include", cache: "no-store" }).then(r => r.json()).then(d => setUser(d.user)).catch(() => {}).finally(() => setLoading(false));
   }, []);
   useEffect(() => {
@@ -220,24 +216,6 @@ export default function Relay() {
     return () => window.removeEventListener("keydown", onShortcut);
   }, []);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setError("");
-    setBusy(true);
-    try {
-      const response = await fetch("/api/auth/" + (mode === "register" ? "register" : "login"), {
-        method: "POST", credentials: "include", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email, password, name })
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || t.loginError);
-      setUser(result.user);
-    } catch (e) {
-      setError((e as Error).message || t.genericError);
-    } finally {
-      setBusy(false);
-    }
-  }
   async function logout() {
     try { await fetch("/api/auth/logout", { method: "POST", credentials: "include" }); }
     finally { setUser(null); setPage("overview"); }
@@ -286,7 +264,8 @@ export default function Relay() {
     { id: "bots", label: t.bots, icon: <Bot size={18} />, group: "manage" },
     { id: "analytics", label: t.analytics, icon: <BarChart3 size={18} />, group: "manage" },
     { id: "settings", label: t.settings, icon: <Settings size={18} />, group: "system" },
-    { id: "help", label: t.help, icon: <CircleHelp size={18} />, group: "system" }
+    { id: "help", label: t.help, icon: <CircleHelp size={18} />, group: "system" },
+    ...(user?.email.toLowerCase() === "nabilboubakri23@gmail.com" ? [{ id: "admin" as const, label: t.admin, icon: <ShieldCheck size={18} />, group: "system" as const }] : [])
   ];
   const renderNav = () => <>{(["main", "manage", "system"] as const).map(group => <div className="nav-group" key={group}>
     <span className="nav-label">{group === "main" ? t.workspace : group === "manage" ? t.manage : t.system}</span>
@@ -296,18 +275,10 @@ export default function Relay() {
   if (loading) return <div className="relay-loading"><span className="brand-mark"><span /></span>{t.loading}</div>;
   if (!user) return <main className={"auth-shell " + (darkMode ? "theme-dark" : "")} dir={locale === "ar" ? "rtl" : "ltr"}>
     <section className="auth-art"><div className="auth-top"><Brand /><span className="art-caption">PRIVATE RELAY NETWORK <i /></span></div><img className="orb-art" src={orb} alt="Emerald glass orb" /><div className="art-copy"><span className="eyebrow">{t.safeSpace}</span><h1>{locale === "ar" ? <>كل بوتٍ فرعي،<br />عالمه الخاص.</> : <>Every sub-bot,<br />its own world.</>}</h1><p>{t.safeSpaceText}</p></div><div className="art-foot"><span>01 / PRIVATE BY DESIGN</span><span>NEO SYSTEMS · 2026</span></div></section>
-    <section className="auth-panel"><div className="auth-mobile-brand"><Brand /><button className="language-quick" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}><Languages size={15} />{locale === "ar" ? "English" : "العربية"}</button></div><div className="auth-card"><span className="eyebrow">{t.platform}</span><h2>{mode === "login" ? t.loginTitle : t.registerTitle}</h2><p className="muted">{mode === "login" ? t.loginSubtitle : t.registerSubtitle}</p>
+    <section className="auth-panel"><div className="auth-mobile-brand"><Brand /><button className="language-quick" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}><Languages size={15} />{locale === "ar" ? "English" : "العربية"}</button></div><div className="auth-card"><span className="eyebrow">{t.platform}</span><h2>{t.loginTitle}</h2><p className="muted">{t.loginSubtitle}</p>
       {new URLSearchParams(location.search).get("auth_error") && <div className="notice">{new URLSearchParams(location.search).get("auth_error") === "google_unconfigured" ? t.googleSetupError : t.googleError}</div>}
-      {publicConfig?.googleEnabled ? <a className="google-button" href="/api/auth/google/start"><GoogleIcon />{t.googleContinue}<ArrowUpRight size={16} /></a> : <button type="button" className="google-button google-disabled" disabled title={t.googleDisabled}><GoogleIcon />{t.googleDisabled}</button>}
-      <div className="separator"><span>{t.orEmail}</span></div>
-      <form onSubmit={submit} className="auth-form">
-        {mode === "register" && <label>{t.fullName}<input autoComplete="name" value={name} onChange={e => setName(e.target.value)} required placeholder={t.yourName} /></label>}
-        <label>{t.email}<input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required placeholder="you@example.com" /></label>
-        <label>{t.password}<input type="password" autoComplete={mode === "register" ? "new-password" : "current-password"} value={password} onChange={e => setPassword(e.target.value)} required minLength={mode === "register" ? 12 : 1} placeholder={mode === "register" ? t.passwordMin : "••••••••••••"} /></label>
-        {error && <div className="form-error">{error}</div>}
-        <button className="primary-button" disabled={busy}>{busy ? t.loading : mode === "login" ? t.login : t.register}<ArrowDownLeft size={16} /></button>
-      </form>
-      <p className="switch-auth">{mode === "login" ? t.newUser : t.existingUser} <button onClick={() => { setMode(mode === "login" ? "register" : "login"); setError(""); }}>{mode === "login" ? t.createAccount : t.returnLogin}</button></p>
+      {publicConfig?.googleEnabled ? <a className="google-button" href="/api/auth/google/start"><GoogleIcon />{t.googleContinue}<ArrowUpRight size={16} /></a> : <div className="notice">{t.googleSetupError}</div>}
+      <div className="auth-owner-account"><ShieldCheck size={15} /><span dir="ltr">nabilboubakri23@gmail.com</span></div>
       <div className="security-note"><ShieldCheck size={16} />{t.secureNote}</div>
     </div><div className="auth-bottom">© NEO RELAY <span>·</span> {t.privacyFooter}</div></section>
   </main>;
@@ -380,6 +351,7 @@ export default function Relay() {
           <article className="help-card-light"><span className="help-step">03</span><span className="help-card-icon"><Clock3 size={20} /></span><h2>{t.sessionGuide}</h2><p>{t.sessionGuideText}</p></article>
           <article className="help-card-light"><span className="help-step">04</span><span className="help-card-icon"><ShieldCheck size={20} /></span><h2>{t.securityGuide}</h2><p>{t.securityGuideText}</p></article>
         </div></>}
+        {page === "admin" && user.email.toLowerCase() === "nabilboubakri23@gmail.com" && <AdminPanel locale={locale} />}
         <footer className="dashboard-footer"><span>NEO RELAY <i>·</i> {t.brandLine}</span><span>{t.desktopHint}</span></footer>
       </div>
     </main>

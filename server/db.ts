@@ -1,9 +1,10 @@
-import { and, eq, gt, lte, lt } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { and, eq, gt, lte, lt, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
 // @ts-ignore plain ESM helper shared with scripts/migrate.mjs
 import { mysqlOptions } from "../scripts/dbOptions.mjs";
-import { botLinks, relayOauthStates, relaySessions, relayUsers, users, type BotLink, type InsertUser, type RelayUser, type User } from "../drizzle/schema";
+import { botLinks, relayAdminAuthAttempts, relayOauthStates, relaySessions, relayUsers, users, type BotLink, type InsertUser, type RelayUser, type User } from "../drizzle/schema";
 
 const IDLE_TIMEOUT_MS = 240_000;
 const CONNECTION_LOST_CODES = new Set(["PROTOCOL_CONNECTION_LOST", "ECONNRESET", "EPIPE"]);
@@ -115,6 +116,50 @@ export async function createSession(input: { tokenHash: string; userId: number; 
   await db.insert(relaySessions).values(input);
 }
 
+export async function isAdminAuthLocked(userId: number): Promise<boolean> {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const record = (await db.select({ lockedUntil: relayAdminAuthAttempts.lockedUntil })
+    .from(relayAdminAuthAttempts).where(eq(relayAdminAuthAttempts.userId, userId)).limit(1))[0];
+  return Boolean(record?.lockedUntil && record.lockedUntil.getTime() > Date.now());
+}
+
+export async function recordAdminAuthFailure(
+  userId: number,
+  maximum: number,
+  windowMs: number,
+  lockMs: number,
+): Promise<{ remaining: number; locked: boolean }> {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const now = new Date();
+  const cutoff = new Date(now.getTime() - windowMs);
+  const lockedUntil = new Date(now.getTime() + lockMs);
+  await db.insert(relayAdminAuthAttempts).values({
+    userId,
+    failureCount: 1,
+    windowStartedAt: now,
+    lockedUntil: null,
+  }).onDuplicateKeyUpdate({ set: {
+    lockedUntil: sql`CASE WHEN ${relayAdminAuthAttempts.windowStartedAt} <= ${cutoff} THEN NULL WHEN ${relayAdminAuthAttempts.failureCount} + 1 >= ${maximum} THEN ${lockedUntil} ELSE ${relayAdminAuthAttempts.lockedUntil} END`,
+    failureCount: sql`CASE WHEN ${relayAdminAuthAttempts.windowStartedAt} <= ${cutoff} THEN 1 ELSE LEAST(${relayAdminAuthAttempts.failureCount} + 1, ${maximum}) END`,
+    windowStartedAt: sql`CASE WHEN ${relayAdminAuthAttempts.windowStartedAt} <= ${cutoff} THEN ${now} ELSE ${relayAdminAuthAttempts.windowStartedAt} END`,
+  } });
+  const record = (await db.select().from(relayAdminAuthAttempts)
+    .where(eq(relayAdminAuthAttempts.userId, userId)).limit(1))[0];
+  const failures = Math.min(maximum, record?.failureCount ?? maximum);
+  return {
+    remaining: Math.max(0, maximum - failures),
+    locked: Boolean(record?.lockedUntil && record.lockedUntil.getTime() > Date.now()),
+  };
+}
+
+export async function clearAdminAuthFailures(userId: number): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.delete(relayAdminAuthAttempts).where(eq(relayAdminAuthAttempts.userId, userId));
+}
+
 export async function findSessionUser(tokenHash: string): Promise<{ session: typeof relaySessions.$inferSelect; user: RelayUser } | undefined> {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
@@ -185,4 +230,71 @@ export async function deleteBotLink(userId: number, id: number): Promise<void> {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   await db.delete(botLinks).where(and(eq(botLinks.userId, userId), eq(botLinks.id, id)));
+}
+
+export async function adminListUsers() {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.select({ id: relayUsers.id, email: relayUsers.email, name: relayUsers.name, createdAt: relayUsers.createdAt }).from(relayUsers);
+}
+
+export async function adminUserById(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return (await db.select({ id: relayUsers.id, email: relayUsers.email, name: relayUsers.name }).from(relayUsers).where(eq(relayUsers.id, id)).limit(1))[0];
+}
+
+export async function adminListBotLinks() {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.select({
+    id: botLinks.id,
+    userId: botLinks.userId,
+    email: relayUsers.email,
+    name: relayUsers.name,
+    ownerNumber: botLinks.ownerNumber,
+    provider: botLinks.provider,
+    label: botLinks.label,
+    linkStatus: botLinks.linkStatus,
+    createdAt: botLinks.createdAt,
+  }).from(botLinks).innerJoin(relayUsers, eq(botLinks.userId, relayUsers.id));
+}
+
+export async function adminListRelaySessions() {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const rows = await db.select({
+    userId: relaySessions.userId,
+    email: relayUsers.email,
+    name: relayUsers.name,
+    tokenHash: relaySessions.tokenHash,
+    createdAt: relaySessions.createdAt,
+    expiresAt: relaySessions.expiresAt,
+  }).from(relaySessions).innerJoin(relayUsers, eq(relaySessions.userId, relayUsers.id)).where(gt(relaySessions.expiresAt, new Date()));
+  const internalHashes = new Set(rows.flatMap(({ userId }) =>
+    [0, 1, 2, 3, 4, 5].map((index) =>
+      createHash("sha256")
+        .update(index === 0 ? `neo-relay:admin-lock:v1:${userId}` : `neo-relay:admin-attempt:v1:${userId}:${index}`)
+        .digest("hex"),
+    ),
+  ));
+  return rows.filter(({ tokenHash }) => !internalHashes.has(tokenHash)).map(({ tokenHash, ...session }) => ({ ...session, tokenLabel: tokenHash.slice(0, 10) }));
+}
+
+export async function adminRevokeUserSessions(userId: number): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.delete(relaySessions).where(eq(relaySessions.userId, userId));
+}
+
+export async function adminDeleteRelayUser(userId: number): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.delete(relayUsers).where(eq(relayUsers.id, userId));
+}
+
+export async function adminDeleteBotLink(id: number): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.delete(botLinks).where(eq(botLinks.id, id));
 }

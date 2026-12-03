@@ -10,12 +10,13 @@ type CookieCall = {
 
 type AuthenticatedUser = NonNullable<TrpcContext["user"]>;
 
-function createAuthContext(): { ctx: TrpcContext; clearedCookies: CookieCall[] } {
+function createAuthContext(origin = "https://relay.example"): { ctx: TrpcContext; clearedCookies: CookieCall[] } {
   const clearedCookies: CookieCall[] = [];
+  const headers = { origin, host: "relay.example" };
 
   const user: AuthenticatedUser = {
     id: 1,
-    email: "sample@example.com",
+    email: "nabilboubakri23@gmail.com",
     name: "Sample User",
     passwordHash: null,
     googleSub: null,
@@ -27,7 +28,8 @@ function createAuthContext(): { ctx: TrpcContext; clearedCookies: CookieCall[] }
     user,
     req: {
       protocol: "https",
-      headers: {},
+      headers,
+      get(name: string) { return headers[name.toLowerCase() as keyof typeof headers]; },
     } as TrpcContext["req"],
     res: {
       clearCookie: (name: string, options: Record<string, unknown>) => {
@@ -47,7 +49,7 @@ describe("auth.logout", () => {
     const result = await caller.auth.logout();
 
     expect(result).toEqual({ success: true });
-    expect(clearedCookies).toHaveLength(1);
+    expect(clearedCookies).toHaveLength(2);
     expect(clearedCookies[0]?.name).toBe(RELAY_SESSION_COOKIE_NAME);
     expect(clearedCookies[0]?.options).toMatchObject({
       secure: true,
@@ -55,5 +57,15 @@ describe("auth.logout", () => {
       httpOnly: true,
       path: "/",
     });
+    expect(clearedCookies[1]?.name).toBe("neo_relay_admin");
+    expect(clearedCookies[1]?.options).toMatchObject({ secure: true, sameSite: "strict", httpOnly: true, path: "/api/admin" });
+  });
+
+  it("rejects mutations from an untrusted origin", async () => {
+    const { ctx, clearedCookies } = createAuthContext("https://attacker.example");
+    const caller = appRouter.createCaller(ctx);
+
+    await expect(caller.auth.logout()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(clearedCookies).toHaveLength(0);
   });
 });
