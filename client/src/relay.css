@@ -305,3 +305,16 @@ button:disabled{cursor:not-allowed;opacity:.5}
   .auth-bottom{bottom:22px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+
+/* Dark-first authentication surface; light mode remains available in settings. */
+.auth-shell.theme-dark{background:#0b100e;color:#e8eee9}
+.auth-shell.theme-dark .auth-panel{background:#0b100e}
+.auth-shell.theme-dark .auth-card h2{color:#e8eee9}
+.auth-shell.theme-dark .auth-card .muted{color:#9aa79d}
+.auth-shell.theme-dark .auth-form label{color:#c4cec6}
+.auth-shell.theme-dark .auth-form input{background:#121a16;border-color:#28352d;color:#e8eee9}
+.auth-shell.theme-dark .auth-form input::placeholder{color:#758278}
+.auth-shell.theme-dark .auth-form input:focus{border-color:#36d39b;box-shadow:0 0 0 3px #36d39b20}
+.auth-shell.theme-dark .auth-bottom{color:#758278}
+.auth-shell.theme-dark .language-quick{color:#c4cec6;border-color:#28352d;background:#121a16}
