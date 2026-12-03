@@ -160,10 +160,10 @@ export default function Relay() {
   const [showAdd, setShowAdd] = useState(false);
   const [phone, setPhone] = useState("");
   const [method, setMethod] = useState<"qr" | "phone">("qr");
-  const [darkMode, setDarkMode] = useState(() => localStorage.getItem("neo-relay-theme") === "dark");
+  const [darkMode, setDarkMode] = useState(() => localStorage.getItem("neo-relay-theme") !== "light");
   const [compactMode, setCompactMode] = useState(() => localStorage.getItem("neo-relay-compact") === "true");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem("neo-relay-sidebar") === "collapsed");
-  const [locale, setLocale] = useState<Locale>(() => localStorage.getItem("neo-relay-language") === "en" ? "en" : "ar");
+  const [locale, setLocale] = useState<Locale>(() => localStorage.getItem("neo-relay-language") === "ar" ? "ar" : "en");
   const [page, setPage] = useState<Page>("overview");
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "connected" | "connecting" | "offline">("all");
@@ -294,7 +294,7 @@ export default function Relay() {
   </div>)}</>;
 
   if (loading) return <div className="relay-loading"><span className="brand-mark"><span /></span>{t.loading}</div>;
-  if (!user) return <main className="auth-shell" dir={locale === "ar" ? "rtl" : "ltr"}>
+  if (!user) return <main className={"auth-shell " + (darkMode ? "theme-dark" : "")} dir={locale === "ar" ? "rtl" : "ltr"}>
     <section className="auth-art"><div className="auth-top"><Brand /><span className="art-caption">PRIVATE RELAY NETWORK <i /></span></div><img className="orb-art" src={orb} alt="Emerald glass orb" /><div className="art-copy"><span className="eyebrow">{t.safeSpace}</span><h1>{locale === "ar" ? <>كل بوتٍ فرعي،<br />عالمه الخاص.</> : <>Every sub-bot,<br />its own world.</>}</h1><p>{t.safeSpaceText}</p></div><div className="art-foot"><span>01 / PRIVATE BY DESIGN</span><span>NEO SYSTEMS · 2026</span></div></section>
     <section className="auth-panel"><div className="auth-mobile-brand"><Brand /><button className="language-quick" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}><Languages size={15} />{locale === "ar" ? "English" : "العربية"}</button></div><div className="auth-card"><span className="eyebrow">{t.platform}</span><h2>{mode === "login" ? t.loginTitle : t.registerTitle}</h2><p className="muted">{mode === "login" ? t.loginSubtitle : t.registerSubtitle}</p>
       {new URLSearchParams(location.search).get("auth_error") && <div className="notice">{new URLSearchParams(location.search).get("auth_error") === "google_unconfigured" ? t.googleSetupError : t.googleError}</div>}
