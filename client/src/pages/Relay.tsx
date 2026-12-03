@@ -272,7 +272,7 @@ export default function Relay() {
     {navItems.filter(item => item.group === group).map(item => <button key={item.id} className={"nav-item " + (page === item.id ? "active" : "")} onClick={() => navigate(item.id)}>{item.icon}<span>{item.label}</span>{page === item.id && <i className="nav-current" />}</button>)}
   </div>)}</>;
 
-  if (loading) return <div className="relay-loading"><span className="brand-mark"><span /></span>{t.loading}</div>;
+  if (loading) return <div className="relay-loading"><img className="brand-mark" src="/neo-relay-profile.webp" alt="NEO RELAY" />{t.loading}</div>;
   if (!user) return <main className={"auth-shell " + (darkMode ? "theme-dark" : "")} dir={locale === "ar" ? "rtl" : "ltr"}>
     <section className="auth-art"><div className="auth-top"><Brand /><span className="art-caption">PRIVATE RELAY NETWORK <i /></span></div><img className="orb-art" src={orb} alt="Emerald glass orb" /><div className="art-copy"><span className="eyebrow">{t.safeSpace}</span><h1>{locale === "ar" ? <>كل بوتٍ فرعي،<br />عالمه الخاص.</> : <>Every sub-bot,<br />its own world.</>}</h1><p>{t.safeSpaceText}</p></div><div className="art-foot"><span>01 / PRIVATE BY DESIGN</span><span>NEO SYSTEMS · 2026</span></div></section>
     <section className="auth-panel"><div className="auth-mobile-brand"><Brand /><button className="language-quick" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}><Languages size={15} />{locale === "ar" ? "English" : "العربية"}</button></div><div className="auth-card"><span className="eyebrow">{t.platform}</span><h2>{t.loginTitle}</h2><p className="muted">{t.loginSubtitle}</p>
@@ -297,7 +297,7 @@ export default function Relay() {
       </div>
     </aside>
 
-    {showMobileMenu && <div className="drawer-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowMobileMenu(false); }}><aside className="mobile-drawer"><div className="drawer-head"><Brand /><button className="icon-button" onClick={() => setShowMobileMenu(false)}><X size={18} /></button></div><div className="workspace-switch"><span className="workspace-avatar">{user.name?.slice(0, 1) || "N"}</span><span><b>{user.name}</b><small>{t.brandLine}</small></span></div>{renderNav()}<button className="user-card drawer-user" onClick={logout}><span className="user-avatar">{user.name?.slice(0, 1) || "N"}</span><span><b>{user.name}</b><small>{user.email}</small></span><LogOut size={16} /></button></aside></div>}
+    {showMobileMenu && <div className="drawer-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowMobileMenu(false); }}><aside className="mobile-drawer"><div className="drawer-head"><Brand /><button className="icon-button" onClick={() => setShowMobileMenu(false)}><X size={18} /></button></div><div className="workspace-switch"><img className="workspace-avatar" src="/neo-relay-profile.webp" alt="NEO RELAY" /><span><b>{user.name}</b><small>{t.brandLine}</small></span></div>{renderNav()}<button className="user-card drawer-user" onClick={logout}><img className="user-avatar" src="/neo-relay-profile.webp" alt="NEO RELAY" /><span><b>{user.name}</b><small>{user.email}</small></span><LogOut size={16} /></button></aside></div>}
 
     <main className="main-area">
       <header className="topbar">
