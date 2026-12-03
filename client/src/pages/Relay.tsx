@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { trpc } from "@/lib/trpc";
 import {
   Activity, ArrowDownLeft, ArrowUpRight, BarChart3, Bell, Bot, Check,
@@ -139,7 +140,7 @@ function Brand() {
 function GoogleIcon() {
   return <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.1v5h6.7c3.9-3.6 6-8.8 6-14.8z"/><path fill="#34A853" d="M24 44c5.5 0 10.2-1.8 13.6-4.8l-6.7-5c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.7v5.1A20 20 0 0 0 24 44z"/><path fill="#FBBC05" d="M12.6 27.8a12 12 0 0 1 0-7.6v-5.1H5.7a20 20 0 0 0 0 17.8l6.9-5.1z"/><path fill="#EA4335" d="M24 11.8c3 0 5.7 1 7.8 3l5.9-5.9C34.2 5.7 29.5 4 24 4A20 20 0 0 0 5.7 15.1l6.9 5.1C14.2 15.4 18.7 11.8 24 11.8z"/></svg>;
 }
-function StatCard({ icon, label, value, note, accent }: { icon: React.ReactNode; label: string; value: string; note: string; accent?: boolean }) {
+function StatCard({ icon, label, value, note, accent }: { icon: ReactNode; label: string; value: string; note: string; accent?: boolean }) {
   return <article className="stat-card"><span className="stat-icon">{icon}</span><span className="stat-label">{label}</span><strong>{value}</strong><span className={accent ? "stat-note positive" : "stat-note"}>{accent && <Check size={13} />} {note}</span></article>;
 }
 function pageTitle(page: Page, t: Copy) {
@@ -219,7 +220,7 @@ export default function Relay() {
     return () => window.removeEventListener("keydown", onShortcut);
   }, []);
 
-  async function submit(e: React.FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     setError("");
     setBusy(true);
