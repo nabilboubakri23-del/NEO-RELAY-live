@@ -264,8 +264,8 @@ export default function Relay() {
     { id: "bots", label: t.bots, icon: <Bot size={18} />, group: "manage" },
     { id: "analytics", label: t.analytics, icon: <BarChart3 size={18} />, group: "manage" },
     { id: "settings", label: t.settings, icon: <Settings size={18} />, group: "system" },
-    { id: "help", label: t.help, icon: <CircleHelp size={18} />, group: "system" },
-    ...(user?.email.toLowerCase() === "nabilboubakri23@gmail.com" ? [{ id: "admin" as const, label: t.admin, icon: <ShieldCheck size={18} />, group: "system" as const }] : [])
+    ...(user?.email.toLowerCase() === "nabilboubakri23@gmail.com" ? [{ id: "admin" as const, label: t.admin, icon: <ShieldCheck size={18} />, group: "system" as const }] : []),
+    { id: "help", label: t.help, icon: <CircleHelp size={18} />, group: "system" }
   ];
   const renderNav = () => <>{(["main", "manage", "system"] as const).map(group => <div className="nav-group" key={group}>
     <span className="nav-label">{group === "main" ? t.workspace : group === "manage" ? t.manage : t.system}</span>
