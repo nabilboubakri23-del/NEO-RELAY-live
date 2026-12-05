@@ -24,6 +24,20 @@ function publicSession(session: RemoteSession | null) {
   if (!session) return null;
   return { state: session.state, method: session.method ?? null, createdAt: session.createdAt ?? null, expiresAt: session.expiresAt ?? null, qrDataUrl: session.qrDataUrl ?? null, pairingCode: session.pairingCode ?? null, message: session.message ?? null };
 }
+const TERMINAL_SESSION_STATES = ["failed", "stopped", "expired"];
+/**
+ * Release a pending link whose session ended, but keep a freshly failed one
+ * until its ten-minute claim expires: deleting the row at once makes the open
+ * linking modal lose the bot's real error and show a generic status message.
+ * Retrying with the same number reuses the kept row, so nothing is blocked.
+ */
+function shouldReleasePending(link: { linkStatus: string; pendingExpiresAt: Date | null }, session: RemoteSession | null) {
+  if (link.linkStatus !== "pending" || !TERMINAL_SESSION_STATES.includes(session?.state ?? "")) return false;
+  if (session?.state !== "failed") return true;
+  const claimUntil = link.pendingExpiresAt ? new Date(link.pendingExpiresAt).getTime() : 0;
+  return claimUntil <= Date.now();
+}
+
 async function sessionFor(ownerNumber: string) {
   if (!whatsappClient.configured()) return null;
   try { return (await whatsappClient.status(ownerNumber)).session; } catch { return null; }
@@ -121,7 +135,7 @@ export const appRouter = router({
         const since = connectedAt(session);
         if (since) await markBotLinkConnected(ctx.user.id, link.id, since);
         if (link.linkStatus === "pending" && session?.state === "connected") await activateBotLink(ctx.user.id, link.id);
-        if (link.linkStatus === "pending" && ["failed", "stopped", "expired"].includes(session?.state ?? "")) await releasePendingBotLink(ctx.user.id, link.id);
+        if (shouldReleasePending(link, session)) await releasePendingBotLink(ctx.user.id, link.id);
         return { id: link.id, provider: link.provider, number: maskNumber(link.ownerNumber), label: link.label, createdAt: link.createdAt, linkStatus: session?.state === "connected" ? "active" : link.linkStatus, session: publicSession(session) };
       }));
     }),
@@ -164,7 +178,7 @@ export const appRouter = router({
       const since = connectedAt(session);
       if (since) await markBotLinkConnected(ctx.user.id, link.id, since);
       if (link.linkStatus === "pending" && session?.state === "connected") await activateBotLink(ctx.user.id, link.id);
-      if (link.linkStatus === "pending" && ["failed", "stopped", "expired"].includes(session?.state ?? "")) await releasePendingBotLink(ctx.user.id, link.id);
+      if (shouldReleasePending(link, session)) await releasePendingBotLink(ctx.user.id, link.id);
       return { linkStatus: session?.state === "connected" ? "active" : link.linkStatus, session: publicSession(session) };
     }),
     stop: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
