@@ -14,10 +14,17 @@ function config() {
 }
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const { base, token } = config();
-  const response = await fetch(`${base}${path}`, {
-    ...init, redirect: "error", signal: AbortSignal.timeout(path.includes("/start") ? 60_000 : 20_000),
-    headers: { authorization: `Bearer ${token}`, "content-type": "application/json", "cache-control": "no-store", ...init.headers },
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${base}${path}`, {
+      ...init, redirect: "error", signal: AbortSignal.timeout(path.includes("/start") ? 90_000 : 20_000),
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json", "cache-control": "no-store", ...init.headers },
+    });
+  } catch (error) {
+    const name = (error as { name?: string } | null)?.name;
+    console.warn(`[Bot] ${init.method ?? "GET"} ${path.split("?")[0]} -> ${name ?? "network error"}`);
+    throw new Error(name === "TimeoutError" || name === "AbortError" ? "BOT_CONTROL_TIMEOUT" : "BOT_CONTROL_UNREACHABLE");
+  }
   if (!response.ok) {
     console.warn(`[Bot] ${init.method ?? "GET"} ${path.split("?")[0]} -> HTTP ${response.status}`);
     const message = response.status === 404 ? "BOT_CONTROL_ENDPOINT_MISSING" : `BOT_CONTROL_HTTP_${response.status}`;
