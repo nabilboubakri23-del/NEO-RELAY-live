@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { trpc } from "@/lib/trpc";
-import AdminPanel from "./AdminPanel";
-import StorageManager from "./StorageManager";
+const AdminPanel = lazy(() => import("./AdminPanel"));
+const StorageManager = lazy(() => import("./StorageManager"));
+import AuthCard from "./AuthCard";
 import {
   Activity, Archive, ArrowDownLeft, ArrowDownToLine, ArrowUpRight, BarChart3,
   Bell, Bot, Check, ChevronDown, CircleHelp, Clock3, Command, Database,
@@ -12,8 +13,8 @@ import {
 } from "lucide-react";
 import "../relay.css";
 
-type User = { id: number; email: string; name: string };
-type PublicConfig = { googleEnabled: boolean; botConfigured: boolean };
+type User = { id: number; email: string; name: string; isAdmin?: boolean };
+type PublicConfig = { googleEnabled: boolean; emailEnabled: boolean; botConfigured: boolean };
 type Session = { state: string; method: string | null; expiresAt: string | null; qrDataUrl: string | null; pairingCode: string | null; message: string | null } | null;
 type LinkItem = { id: number; provider: string; number: string; label: string | null; linkStatus: "active" | "pending"; session: Session };
 type Locale = "ar" | "en";
@@ -64,15 +65,15 @@ const COPY = {
     scanLinkedDevices: "امسح الرمز من الأجهزة المرتبطة في WhatsApp", sessionEnds: "ينتهي",
     durationFourHours: "المدة 4 ساعات", owner: "مالك", searchLabel: "البحث عن بوت", clearSearch: "مسح البحث",
     loginTitle: "عد إلى مساحة عملك", registerTitle: "ابدأ مساحة عملك",
-    loginSubtitle: "الدخول محصور بحساب المالك الموثّق فقط.", registerSubtitle: "أنشئ حسابك لإدارة اتصالاتك المستقلة.",
+    loginSubtitle: "سجّل الدخول بحساب Google أو ببريدك.", registerSubtitle: "أنشئ حسابك لإدارة اتصالاتك المستقلة.",
     platform: "منصة إدارة الاتصالات", fullName: "الاسم الكامل", yourName: "اسمك", email: "البريد الإلكتروني",
     password: "كلمة المرور", passwordMin: "12 حرفاً على الأقل", login: "تسجيل الدخول", register: "إنشاء الحساب",
     newUser: "مستخدم جديد؟", existingUser: "لديك حساب بالفعل؟", createAccount: "أنشئ حساباً",
     returnLogin: "سجّل الدخول", googleContinue: "المتابعة باستخدام Google", googleDisabled: "Google غير مهيّأ بعد",
-    orEmail: "أو باستخدام البريد الإلكتروني", secureNote: "التحقق من الحساب عبر Google · الدخول محصور بالمالك",
+    orEmail: "أو باستخدام البريد الإلكتروني", secureNote: "كلمات المرور مشفّرة · جلسات آمنة",
     privacyFooter: "خصوصيتك أولاً", loading: "جارٍ تهيئة المساحة...", loginError: "تعذّر تسجيل الدخول",
     googleError: "تعذر إكمال تسجيل Google. تحقق من إعداد OAuth ثم حاول مجدداً.",
-    googleSetupError: "تسجيل Google غير مهيّأ. يلزم تهيئة OAuth لحساب المالك قبل تسجيل الدخول.",
+    googleSetupError: "تسجيل Google غير مهيّأ بعد.",
     genericError: "حدث خطأ. حاول مرة أخرى.", connect: "ربط", botStopped: "تم إرسال طلب إيقاف الجلسة.",
     connectedStatus: "متصل", connectingStatus: "قيد الربط", pendingStatus: "بانتظار الربط", offlineStatus: "غير متصل",
     today: "اليوم", noData: "لا توجد بيانات كافية بعد.", overviewSubtitle: "مركز التحكم في اتصالاتك المستقلة.",
@@ -121,15 +122,15 @@ const COPY = {
     scanLinkedDevices: "Scan from Linked Devices in WhatsApp", sessionEnds: "Expires",
     durationFourHours: "4-hour duration", owner: "Owner", searchLabel: "Search bots", clearSearch: "Clear search",
     loginTitle: "Welcome back", registerTitle: "Create your workspace",
-    loginSubtitle: "Sign-in is restricted to the verified owner account.", registerSubtitle: "Create an account to manage your independent connections.",
+    loginSubtitle: "Sign in with Google or your email.", registerSubtitle: "Create an account to manage your independent connections.",
     platform: "Connection management platform", fullName: "Full name", yourName: "Your name", email: "Email address",
     password: "Password", passwordMin: "At least 12 characters", login: "Sign in", register: "Create account",
     newUser: "New here?", existingUser: "Already have an account?", createAccount: "Create an account",
     returnLogin: "Sign in", googleContinue: "Continue with Google", googleDisabled: "Google is not configured",
-    orEmail: "Or continue with email", secureNote: "Google identity verified · Owner account only",
+    orEmail: "Or continue with email", secureNote: "Encrypted passwords · Secure sessions",
     privacyFooter: "Privacy first", loading: "Preparing your workspace...", loginError: "Unable to sign in",
     googleError: "Google sign-in could not be completed. Check OAuth configuration and try again.",
-    googleSetupError: "Google sign-in is not configured. Configure owner-account OAuth before signing in.",
+    googleSetupError: "Google sign-in is not configured yet.",
     genericError: "Something went wrong. Please try again.", connect: "Connect", botStopped: "A request to stop the session was sent.",
     connectedStatus: "Connected", connectingStatus: "Connecting", pendingStatus: "Pending link", offlineStatus: "Offline",
     today: "Today", noData: "Not enough data yet.", overviewSubtitle: "Control center for your independent connections.",
@@ -191,7 +192,7 @@ export default function Relay() {
   }), [bots, searchQuery, statusFilter]);
 
   useEffect(() => {
-    fetch("/api/auth/config", { cache: "no-store" }).then(r => r.json()).then(setPublicConfig).catch(() => setPublicConfig({ googleEnabled: false, botConfigured: false }));
+    fetch("/api/auth/config", { cache: "no-store" }).then(r => r.json()).then(setPublicConfig).catch(() => setPublicConfig({ googleEnabled: false, emailEnabled: false, botConfigured: false }));
     fetch("/api/auth/me", { credentials: "include", cache: "no-store" }).then(r => r.json()).then(d => setUser(d.user)).catch(() => {}).finally(() => setLoading(false));
   }, []);
   useEffect(() => {
@@ -269,7 +270,7 @@ export default function Relay() {
     { id: "database", label: t.databaseTitle, icon: <Database size={18} />, group: "manage" },
     { id: "trash", label: t.trashTitle, icon: <Trash2 size={18} />, group: "manage" },
     { id: "settings", label: t.settings, icon: <Settings size={18} />, group: "system" },
-    ...(user?.email.toLowerCase() === "nabilboubakri23@gmail.com" ? [{ id: "admin" as const, label: t.admin, icon: <ShieldCheck size={18} />, group: "system" as const }] : []),
+    ...(user?.isAdmin ? [{ id: "admin" as const, label: t.admin, icon: <ShieldCheck size={18} />, group: "system" as const }] : []),
     { id: "help", label: t.help, icon: <CircleHelp size={18} />, group: "system" }
   ];
   const renderNav = () => <>{(["main", "manage", "system"] as const).map(group => <div className="nav-group" key={group}>
@@ -280,12 +281,7 @@ export default function Relay() {
   if (loading) return <div className="relay-loading"><img className="brand-mark" src="/neo-relay-profile.webp" alt="NEO RELAY" />{t.loading}</div>;
   if (!user) return <main className={"auth-shell " + (darkMode ? "theme-dark" : "")} dir={locale === "ar" ? "rtl" : "ltr"}>
     <section className="auth-art"><div className="auth-top"><Brand /><span className="art-caption">PRIVATE RELAY NETWORK <i /></span></div><img className="orb-art" src={orb} alt="Emerald glass orb" /><div className="art-copy"><span className="eyebrow">{t.safeSpace}</span><h1>{locale === "ar" ? <>كل بوتٍ فرعي،<br />عالمه الخاص.</> : <>Every sub-bot,<br />its own world.</>}</h1><p>{t.safeSpaceText}</p></div><div className="art-foot"><span>01 / PRIVATE BY DESIGN</span><span>NEO SYSTEMS · 2026</span></div></section>
-    <section className="auth-panel"><div className="auth-mobile-brand"><Brand /><button className="language-quick" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}><Languages size={15} />{locale === "ar" ? "English" : "العربية"}</button></div><div className="auth-card"><span className="eyebrow">{t.platform}</span><h2>{t.loginTitle}</h2><p className="muted">{t.loginSubtitle}</p>
-      {new URLSearchParams(location.search).get("auth_error") && <div className="notice">{new URLSearchParams(location.search).get("auth_error") === "google_unconfigured" ? t.googleSetupError : t.googleError}</div>}
-      {publicConfig?.googleEnabled ? <a className="google-button" href="/api/auth/google/start"><GoogleIcon />{t.googleContinue}<ArrowUpRight size={16} /></a> : <div className="notice">{t.googleSetupError}</div>}
-      <div className="auth-owner-account"><ShieldCheck size={15} /><span dir="ltr">nabilboubakri23@gmail.com</span></div>
-      <div className="security-note"><ShieldCheck size={16} />{t.secureNote}</div>
-    </div><div className="auth-bottom">© NEO RELAY <span>·</span> {t.privacyFooter}</div></section>
+    <section className="auth-panel"><div className="auth-mobile-brand"><Brand /><button className="language-quick" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}><Languages size={15} />{locale === "ar" ? "English" : "العربية"}</button></div><AuthCard locale={locale} googleEnabled={Boolean(publicConfig?.googleEnabled)} emailEnabled={Boolean(publicConfig?.emailEnabled)} googleIcon={<GoogleIcon />} onSignedIn={(signedIn) => { history.replaceState(null, "", "/"); setUser(signedIn); }} /><div className="auth-bottom">© NEO RELAY <span>·</span> {t.privacyFooter}</div></section>
   </main>;
 
   const pct = (n: number) => bots.length ? Math.round((n / bots.length) * 100) : 0;
@@ -345,7 +341,7 @@ export default function Relay() {
 
         {page === "analytics" && <><div className="page-heading-row"><div><span className="eyebrow">NEO RELAY</span><h1>{t.analytics}</h1><p>{t.analyticsIntro}</p></div><span className="analytics-total"><b>{bots.length}</b>{t.total}</span></div><div className="stats-row analytics-stats"><StatCard icon={<Bot size={19} />} label={t.totalBots} value={String(bots.length).padStart(2, "0")} note={t.centralManagement} /><StatCard icon={<Wifi size={19} />} label={t.online} value={String(connectedBots.length).padStart(2, "0")} note={pct(connectedBots.length) + "%"} accent /><StatCard icon={<Clock3 size={19} />} label={t.waiting} value={String(pendingBots.length).padStart(2, "0")} note={pct(pendingBots.length) + "%"} /><StatCard icon={<WifiOff size={19} />} label={t.offline} value={String(offlineBots.length).padStart(2, "0")} note={pct(offlineBots.length) + "%"} /></div><section className="analytics-card"><div className="section-heading"><div><span className="eyebrow">{t.connections}</span><h2>{t.distribution}</h2></div><span className="analytics-total"><b>{bots.length}</b>{t.total}</span></div><div className="distribution-row"><div><span className="legend-dot connected" />{t.online}</div><b>{pct(connectedBots.length)}%</b><div className="distribution-track"><i className="connected" style={{ width: pct(connectedBots.length) + "%" }} /></div></div><div className="distribution-row"><div><span className="legend-dot connecting" />{t.waiting}</div><b>{pct(pendingBots.length)}%</b><div className="distribution-track"><i className="connecting" style={{ width: pct(pendingBots.length) + "%" }} /></div></div><div className="distribution-row"><div><span className="legend-dot offline" />{t.offline}</div><b>{pct(offlineBots.length)}%</b><div className="distribution-track"><i className="offline" style={{ width: pct(offlineBots.length) + "%" }} /></div></div><p className="analytics-footnote">{t.analyticsIntro}</p></section></>}
 
-        {(page === "database" || page === "trash") && <StorageManager mode={page} locale={locale} />}
+        {(page === "database" || page === "trash") && <Suspense fallback={null}><StorageManager mode={page} locale={locale} /></Suspense>}
 
         {page === "settings" && <><div className="page-heading-row"><div><span className="eyebrow">{t.workspace}</span><h1>{t.settings}</h1><p>{t.settingsIntro}</p></div><span className="settings-badge"><Settings size={16} />{t.savedLocally}</span></div><div className="settings-layout">
           <section className="settings-card"><div className="settings-card-title"><span className="settings-icon"><Sun size={18} /></span><div><h2>{t.appearance}</h2><p>{t.settingsIntro}</p></div></div><SettingRow icon={darkMode ? <Moon size={18} /> : <Sun size={18} />} title={t.darkMode} description={t.darkModeDesc} value={darkMode} onChange={() => setDarkMode(v => !v)} /><SettingRow icon={<Command size={18} />} title={t.compactMode} description={t.compactModeDesc} value={compactMode} onChange={() => setCompactMode(v => !v)} /><SettingRow icon={<Menu size={18} />} title={t.sidebarMode} description={t.sidebarModeDesc} value={sidebarCollapsed} onChange={() => setSidebarCollapsed(v => !v)} /></section>
@@ -358,7 +354,7 @@ export default function Relay() {
           <article className="help-card-light"><span className="help-step">03</span><span className="help-card-icon"><Clock3 size={20} /></span><h2>{t.sessionGuide}</h2><p>{t.sessionGuideText}</p></article>
           <article className="help-card-light"><span className="help-step">04</span><span className="help-card-icon"><ShieldCheck size={20} /></span><h2>{t.securityGuide}</h2><p>{t.securityGuideText}</p></article>
         </div></>}
-        {page === "admin" && user.email.toLowerCase() === "nabilboubakri23@gmail.com" && <AdminPanel locale={locale} />}
+        {page === "admin" && user.isAdmin && <Suspense fallback={null}><AdminPanel locale={locale} /></Suspense>}
         <footer className="dashboard-footer"><span>NEO RELAY <i>·</i> {t.brandLine}</span><span>{t.desktopHint}</span></footer>
       </div>
     </main>

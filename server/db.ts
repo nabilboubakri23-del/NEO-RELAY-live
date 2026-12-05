@@ -4,7 +4,7 @@ import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
 // @ts-ignore plain ESM helper shared with scripts/migrate.mjs
 import { mysqlOptions } from "../scripts/dbOptions.mjs";
-import { botKeyEnvelopes, botLinks, relayAdminAuthAttempts, relayOauthStates, relaySessions, relayUsers, users, type BotLink, type InsertUser, type RelayUser, type User } from "../drizzle/schema";
+import { botKeyEnvelopes, botLinks, relayAdminAuthAttempts, relayEmailCodes, relayOauthStates, relaySessions, relayUsers, users, type BotLink, type InsertUser, type RelayUser, type User } from "../drizzle/schema";
 
 const IDLE_TIMEOUT_MS = 240_000;
 const CONNECTION_LOST_CODES = new Set(["PROTOCOL_CONNECTION_LOST", "ECONNRESET", "EPIPE"]);
@@ -85,6 +85,35 @@ export async function createEmailUser(input: { email: string; passwordHash: stri
   const user = await findRelayUserByEmail(input.email);
   if (!user) throw new Error("Account could not be created");
   return user;
+}
+
+export async function setRelayUserPassword(userId: number, passwordHash: string): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.update(relayUsers).set({ passwordHash }).where(eq(relayUsers.id, userId));
+}
+
+export type EmailCodePurpose = "signup" | "reset";
+export async function saveEmailCode(input: { email: string; purpose: EmailCodePurpose; codeHash: string; expiresAt: Date }): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.delete(relayEmailCodes).where(lt(relayEmailCodes.expiresAt, new Date()));
+  await db.insert(relayEmailCodes).values({ ...input, attempts: 0 }).onDuplicateKeyUpdate({ set: { codeHash: input.codeHash, expiresAt: input.expiresAt, attempts: 0, createdAt: new Date() } });
+}
+export async function findEmailCode(email: string, purpose: EmailCodePurpose) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return (await db.select().from(relayEmailCodes).where(and(eq(relayEmailCodes.email, email), eq(relayEmailCodes.purpose, purpose))).limit(1))[0];
+}
+export async function incrementEmailCodeAttempts(email: string, purpose: EmailCodePurpose): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.update(relayEmailCodes).set({ attempts: sql`${relayEmailCodes.attempts} + 1` }).where(and(eq(relayEmailCodes.email, email), eq(relayEmailCodes.purpose, purpose)));
+}
+export async function deleteEmailCode(email: string, purpose: EmailCodePurpose): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.delete(relayEmailCodes).where(and(eq(relayEmailCodes.email, email), eq(relayEmailCodes.purpose, purpose)));
 }
 
 export async function signInWithGoogle(input: { email: string; googleSub: string; name: string }): Promise<RelayUser> {

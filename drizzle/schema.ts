@@ -44,6 +44,15 @@ export const relayOauthStates = mysqlTable("relay_oauth_states", {
   expiresAt: timestamp("expires_at", { mode: "date" }).notNull(),
 });
 
+export const relayEmailCodes = mysqlTable("relay_email_codes", {
+  email: varchar("email", { length: 320 }).notNull(),
+  purpose: mysqlEnum("purpose", ["signup", "reset"]).notNull(),
+  codeHash: varchar("code_hash", { length: 64 }).notNull(),
+  attempts: int("attempts").default(0).notNull(),
+  expiresAt: timestamp("expires_at", { mode: "date" }).notNull(),
+  createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+}, (table) => ({ emailPurposeIdx: uniqueIndex("relay_email_codes_email_purpose_idx").on(table.email, table.purpose) }));
+
 export const botLinks = mysqlTable("relay_bot_links", {
   id: int("id").autoincrement().primaryKey(),
   userId: int("user_id").notNull().references(() => relayUsers.id, { onDelete: "cascade" }),

@@ -396,3 +396,11 @@ button:disabled{cursor:not-allowed;opacity:.5}
 .admin-password-toggle:focus-visible{outline:2px solid var(--green);outline-offset:1px}
 @media(max-width:850px){.admin-heading{align-items:flex-start}.admin-toolbar{gap:5px}.admin-stats{gap:8px}}
 @media(max-width:680px){.admin-heading{display:grid;grid-template-columns:1fr;gap:13px}.admin-toolbar{justify-content:flex-start}.admin-toolbar .table-action{font-size:8px;padding:6px 7px}.admin-stats{grid-template-columns:1fr 1fr}.admin-stat:last-child{grid-column:1/-1}.admin-stat{padding:11px}.admin-stat b{font-size:18px}.admin-unlock{padding:22px}.admin-section-title{padding:13px}.admin-table{min-width:690px}.admin-denied{margin:18px auto;padding:20px}}
+.auth-info{display:flex;align-items:center;gap:7px;border-radius:8px;padding:9px 11px;background:#eef6e8;color:#3f6b2a;font-size:10px}
+.auth-links{display:flex;justify-content:space-between;gap:10px}
+.auth-links button{border:0;background:none;color:#517e36;font-weight:700;font-size:10px;cursor:pointer;padding:0}
+.auth-links button:disabled{opacity:.5}
+.auth-form input:disabled{opacity:.7}
+.auth-shell.theme-dark .auth-info{background:#16261b;color:#a8d48a}
+.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
