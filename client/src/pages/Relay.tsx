@@ -59,6 +59,9 @@ const COPY = {
     securityGuide: "الخصوصية والعزل", securityGuideText: "تعرض اللوحة حالة الجلسة ومعلومات الربط المتاحة من الخادم. لا تشارك رموز الإقران أو رموز QR مع الآخرين.",
     notifications: "التنبيهات", noNotifications: "لا توجد تنبيهات جديدة", notificationNote: "لا يوفر الخادم حالياً سجل تنبيهات منفصلاً.",
     close: "إغلاق", cancel: "إلغاء", continue: "متابعة الربط", connectingNow: "جارٍ بدء الربط...",
+    connectionRequestSent: "وصل طلب الربط إلى خادم البوت.", waitingForPairing: "ننتظر رمز الربط من خادم البوت...", readyToLink: "بيانات الربط جاهزة",
+    keepConnectionOpen: "اترك هذه النافذة مفتوحة؛ يتم تحديث الحالة تلقائياً.", linkFailed: "تعذر بدء ربط WhatsApp.", sessionEnded: "انتهت محاولة الربط أو أُوقفت.",
+    statusUnavailable: "تعذر تحديث حالة الجلسة الآن. أعد فتح هذه النافذة بعد لحظات.", addAnotherBot: "إضافة بوت آخر", retryLinking: "إعادة المحاولة",
     newConnection: "اتصال جديد", addWhatsapp: "أضف بوت WhatsApp", numberWithCode: "أدخل الرقم كاملاً مع رمز الدولة.",
     qrMethod: "رمز QR", phoneMethod: "رقم الهاتف", scanWhatsapp: "امسح عبر WhatsApp", oneTimeCode: "رمز إقران لمرة واحدة",
     maxFourHours: "مدة الجلسة القصوى أربع ساعات", temporaryCode: "رمز الربط المؤقت",
@@ -116,6 +119,9 @@ const COPY = {
     securityGuide: "Privacy and isolation", securityGuideText: "The dashboard displays session status and connection details provided by the server. Do not share pairing codes or QR codes.",
     notifications: "Notifications", noNotifications: "No new notifications", notificationNote: "The server does not currently expose a separate notification history.",
     close: "Close", cancel: "Cancel", continue: "Continue linking", connectingNow: "Starting connection...",
+    connectionRequestSent: "The bot server accepted the link request.", waitingForPairing: "Waiting for the bot server to provide a pairing code...", readyToLink: "Connection details are ready",
+    keepConnectionOpen: "Keep this window open; the session status refreshes automatically.", linkFailed: "WhatsApp linking could not be completed.", sessionEnded: "The linking attempt ended or was stopped.",
+    statusUnavailable: "The session status could not be refreshed. Reopen this window in a moment.", addAnotherBot: "Add another bot", retryLinking: "Try again",
     newConnection: "New connection", addWhatsapp: "Add WhatsApp bot", numberWithCode: "Enter the full number, including country code.",
     qrMethod: "QR code", phoneMethod: "Phone number", scanWhatsapp: "Scan with WhatsApp", oneTimeCode: "One-time pairing code",
     maxFourHours: "Maximum session duration: four hours", temporaryCode: "Temporary pairing code",
@@ -158,6 +164,7 @@ export default function Relay() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showAdd, setShowAdd] = useState(false);
+  const [connectionBotId, setConnectionBotId] = useState<number | null>(null);
   const [phone, setPhone] = useState("");
   const [method, setMethod] = useState<"qr" | "phone">("qr");
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem("neo-relay-theme") !== "light");
@@ -172,8 +179,17 @@ export default function Relay() {
   const searchRef = useRef<HTMLInputElement>(null);
   const utils = trpc.useUtils();
   const list = trpc.subbots.list.useQuery(undefined, { enabled: Boolean(user), refetchInterval: 7000 });
+  const connection = trpc.subbots.status.useQuery({ id: connectionBotId ?? 0 }, {
+    enabled: connectionBotId !== null && showAdd,
+    refetchInterval: connectionBotId !== null && showAdd ? 2500 : false,
+  });
   const start = trpc.subbots.start.useMutation({
-    onSuccess: () => { setShowAdd(false); setPhone(""); utils.subbots.list.invalidate(); },
+    onSuccess: result => {
+      setConnectionBotId(result.id);
+      setError("");
+      void utils.subbots.list.invalidate();
+      void utils.subbots.status.invalidate({ id: result.id });
+    },
     onError: e => setError(e.message)
   });
   const stop = trpc.subbots.stop.useMutation({
@@ -182,6 +198,7 @@ export default function Relay() {
   });
   const t = COPY[locale];
   const bots = (list.data ?? []) as LinkItem[];
+  const connectionSession = connection.data?.session ?? null;
   const connectedBots = useMemo(() => bots.filter(b => b.session?.state === "connected"), [bots]);
   const pendingBots = useMemo(() => bots.filter(b => b.session ? b.session.state !== "connected" : b.linkStatus === "pending"), [bots]);
   const offlineBots = useMemo(() => bots.filter(b => !b.session && b.linkStatus !== "pending"), [bots]);
@@ -231,6 +248,10 @@ export default function Relay() {
   }
   function openAdd() {
     setShowAdd(true);
+    setError("");
+  }
+  function closeAdd() {
+    setShowAdd(false);
     setError("");
   }
   function statusLabel(bot: LinkItem) {
@@ -367,7 +388,37 @@ export default function Relay() {
       <button onClick={() => setShowMobileMenu(true)}><Menu size={18} /><span>{t.more}</span></button>
     </nav>
 
-    {showAdd && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) setShowAdd(false); }}><section className="connect-modal" dir={locale === "ar" ? "rtl" : "ltr"}><button className="modal-close" onClick={() => setShowAdd(false)}><X size={18} /></button><span className="eyebrow">{t.newConnection}</span><h2>{t.addWhatsapp}</h2><p>{t.numberWithCode}</p><label>{t.phone}<input dir="ltr" inputMode="tel" placeholder="212600000000" value={phone} onChange={e => setPhone(e.target.value.replace(/[^0-9+]/g, ""))} /></label><div className="method-label">{t.method}</div><div className="method-switch"><button className={method === "qr" ? "chosen" : ""} onClick={() => setMethod("qr")}><QrCode size={18} /><b>{t.qrMethod}</b><small>{t.scanWhatsapp}</small></button><button className={method === "phone" ? "chosen" : ""} onClick={() => setMethod("phone")}><Smartphone size={18} /><b>{t.phoneMethod}</b><small>{t.oneTimeCode}</small></button></div>{error && <div className="form-error">{error}</div>}<div className="modal-note"><Clock3 size={15} />{t.maxFourHours}</div><button className="primary-button modal-submit" disabled={start.isPending || phone.replace(/[^0-9]/g, "").length < 7} onClick={() => start.mutate({ ownerNumber: phone, method })}>{start.isPending ? t.connectingNow : t.continue}<ArrowDownLeft size={16} /></button></section></div>}
+    {showAdd && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && connectionBotId === null) closeAdd(); }}>
+      <section className="connect-modal" dir={locale === "ar" ? "rtl" : "ltr"}>
+        <button className="modal-close" onClick={closeAdd} aria-label={t.close}><X size={18} /></button>
+        {connectionBotId !== null ? <>
+          <span className="eyebrow">{t.newConnection}</span>
+          <h2>{t.connectionRequestSent}</h2>
+          <p>{t.keepConnectionOpen}</p>
+          {connection.isError && <div className="form-error">{t.statusUnavailable}</div>}
+          <div className={`connection-result ${connectionSession?.state === "connected" ? "success" : ["failed", "stopped", "expired"].includes(connectionSession?.state ?? "") ? "error" : ""}`} role="status" aria-live="polite">
+            {connectionSession?.state === "connected" ? <><Check size={18} /><b>{t.connectedStatus}</b></> : ["failed", "stopped", "expired"].includes(connectionSession?.state ?? "") ? <><WifiOff size={18} /><b>{connectionSession?.message || (connectionSession?.state === "failed" ? t.linkFailed : t.sessionEnded)}</b></> : <><LoaderCircle size={18} className="connection-spinner" /><b>{connectionSession?.state === "pairing" ? t.readyToLink : t.waitingForPairing}</b></>}
+          </div>
+          {connectionSession?.qrDataUrl && <div className="connection-qr"><img src={connectionSession.qrDataUrl} alt={t.qrMethod} /><p>{connectionSession.message || t.scanLinkedDevices}</p></div>}
+          {connectionSession?.pairingCode && <div className="connection-pairing"><small>{t.temporaryCode}</small><b dir="ltr">{connectionSession.pairingCode}</b><p>{connectionSession.message || t.phoneGuideText}</p></div>}
+          {connectionSession && ["connected", "failed", "stopped", "expired"].includes(connectionSession.state) && <div className="connection-actions"><button className="primary-button modal-submit" onClick={() => { setConnectionBotId(null); setPhone(""); setError(""); start.reset(); }}>{connectionSession.state === "connected" ? t.addAnotherBot : t.retryLinking}</button></div>}
+          <button className="primary-button modal-submit connection-close" onClick={closeAdd}>{t.close}</button>
+        </> : <>
+          <span className="eyebrow">{t.newConnection}</span>
+          <h2>{t.addWhatsapp}</h2>
+          <p>{t.numberWithCode}</p>
+          <label>{t.phone}<input dir="ltr" inputMode="tel" placeholder="212600000000" value={phone} onChange={e => setPhone(e.target.value.replace(/[^0-9+]/g, ""))} /></label>
+          <div className="method-label">{t.method}</div>
+          <div className="method-switch">
+            <button className={method === "qr" ? "chosen" : ""} onClick={() => setMethod("qr")}><QrCode size={18} /><b>{t.qrMethod}</b><small>{t.scanWhatsapp}</small></button>
+            <button className={method === "phone" ? "chosen" : ""} onClick={() => setMethod("phone")}><Smartphone size={18} /><b>{t.phoneMethod}</b><small>{t.oneTimeCode}</small></button>
+          </div>
+          {error && <div className="form-error">{error}</div>}
+          <div className="modal-note"><Clock3 size={15} />{t.maxFourHours}</div>
+          <button className="primary-button modal-submit" disabled={start.isPending || phone.replace(/[^0-9]/g, "").length < 7} onClick={() => start.mutate({ ownerNumber: phone, method })}>{start.isPending ? t.connectingNow : t.continue}<ArrowDownLeft size={16} /></button>
+        </>}
+      </section>
+    </div>}
   </div>;
 }
 
