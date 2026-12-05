@@ -87,6 +87,22 @@ async function permanentlyDeleteOwnedBot(userId: number, id: number) {
   return { ok: true } as const;
 }
 
+const BOT_START_ERRORS: Record<string, string> = {
+  BOT_CONTROL_NOT_CONFIGURED: "واجهة البوت غير مهيأة بعد. يلزم إعداد رابط API ورمزه في الأسرار.",
+  BOT_CONTROL_REQUIRES_HTTPS: "رابط خادم البوت يجب أن يبدأ بـ https://.",
+  BOT_CONTROL_URL_INVALID: "رابط خادم البوت غير صالح؛ استخدم الرابط الأساسي فقط دون مسار أو معاملات.",
+  BOT_CONTROL_ENDPOINT_MISSING: "خادم البوت لا يحتوي على واجهة الربط (404). تحقق من رابط BOT_CONTROL_API_URL وأن البوت محدث.",
+  BOT_CONTROL_HTTP_401: "رمز BOT_CONTROL_API_TOKEN لا يطابق SUBBOT_CONTROL_TOKEN أو WEB_SETUP_TOKEN في البوت.",
+  BOT_CONTROL_HTTP_503: "البوت لم يُفعّل واجهة الربط: عيّن SUBBOT_CONTROL_TOKEN (16 حرفاً على الأقل) في خادم البوت.",
+  BOT_CONTROL_HTTP_409: "رفض البوت بدء الربط (قد يكون الحد الأقصى للبوتات الفرعية ممتلئاً أو هناك جلسة قيد التشغيل).",
+  BOT_CONTROL_HTTP_400: "رفض البوت رقم الهاتف أو طريقة الربط.",
+  BOT_CONTROL_TIMEOUT: "خادم البوت لم يرد في الوقت المحدد؛ قد يكون نائماً. انتظر دقيقة ثم أعد المحاولة.",
+  BOT_CONTROL_UNREACHABLE: "تعذر الوصول إلى خادم البوت؛ تحقق من الرابط وأن الخدمة تعمل.",
+};
+function botStartError(code: string) {
+  return BOT_START_ERRORS[code] ?? `تعذر الاتصال بخادم البوت (${code.slice(0, 40)}).`;
+}
+
 export const appRouter = router({
   auth: router({
     me: publicProcedure.query(({ ctx }) => ctx.user ? publicUser(ctx.user) : null),
@@ -136,7 +152,7 @@ export const appRouter = router({
         if (link?.linkStatus === "pending") await releasePendingBotLink(ctx.user.id, link.id).catch(() => {});
         const code = (error as Error).message;
         console.warn("[Bot] start failed:", code);
-        throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: code === "BOT_CONTROL_NOT_CONFIGURED" ? "واجهة البوت غير مهيأة بعد. يلزم إعداد رابط API ورمزه في الأسرار." : "تعذر الاتصال بخادم البوت. تحقق من إعداد API وحالته." });
+        throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: botStartError(code) });
       }
     }),
     status: protectedProcedure.input(z.object({ id: z.number().int().positive() })).query(async ({ ctx, input }) => {
