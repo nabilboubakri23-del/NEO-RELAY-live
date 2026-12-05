@@ -52,9 +52,21 @@ export const botLinks = mysqlTable("relay_bot_links", {
   label: varchar("label", { length: 80 }),
   linkStatus: varchar("link_status", { length: 16 }).default("active").notNull(),
   pendingExpiresAt: timestamp("pending_expires_at", { mode: "date" }),
+  deletedAt: timestamp("deleted_at", { mode: "date" }),
+  statusBeforeTrash: varchar("status_before_trash", { length: 16 }),
+  lastConnectedAt: timestamp("last_connected_at", { mode: "date" }),
   createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { mode: "date" }).defaultNow().onUpdateNow().notNull(),
 }, (table) => ({ userIdx: uniqueIndex("relay_bot_links_user_number_idx").on(table.userId, table.ownerNumber) }));
+
+export const botKeyEnvelopes = mysqlTable("relay_bot_key_envelopes", {
+  botLinkId: int("bot_link_id").primaryKey().references(() => botLinks.id, { onDelete: "cascade" }),
+  wrappedKey: varchar("wrapped_key", { length: 128 }).notNull(),
+  nonce: varchar("nonce", { length: 32 }).notNull(),
+  authTag: varchar("auth_tag", { length: 32 }).notNull(),
+  keyVersion: int("key_version").default(1).notNull(),
+  createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+});
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;

@@ -4,6 +4,7 @@ import { createServer } from "http";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerAuthRoutes } from "../auth/routes";
 import { registerAdminRoutes } from "../auth/admin";
+import { registerBotStorageRoutes } from "../botStorageRoutes";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
@@ -21,6 +22,7 @@ async function startServer() {
   });
   registerAuthRoutes(app);
   registerAdminRoutes(app);
+  registerBotStorageRoutes(app);
   app.use("/api/trpc", createExpressMiddleware({ router: appRouter, createContext }));
   if (process.env.NODE_ENV === "development") await setupVite(app, server);
   else serveStatic(app);

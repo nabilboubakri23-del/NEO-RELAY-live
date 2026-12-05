@@ -2,12 +2,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { trpc } from "@/lib/trpc";
 import AdminPanel from "./AdminPanel";
+import StorageManager from "./StorageManager";
 import {
-  Activity, ArrowDownLeft, ArrowUpRight, BarChart3, Bell, Bot, Check,
-  ChevronDown, CircleHelp, Clock3, Command, Grid2X2, Globe2, Home,
-  Languages, LayoutDashboard, Link2, LogOut, Menu, Moon, Plus, QrCode,
-  Search, Settings, ShieldCheck, Smartphone, Sparkles, Sun, Users, Wifi,
-  WifiOff, X
+  Activity, Archive, ArrowDownLeft, ArrowDownToLine, ArrowUpRight, BarChart3,
+  Bell, Bot, Check, ChevronDown, CircleHelp, Clock3, Command, Database,
+  Globe2, HardDrive, Home, Languages, LayoutDashboard, Link2, LoaderCircle,
+  LogOut, Menu, Moon, Plus, QrCode, RefreshCw, Search, Settings, ShieldCheck,
+  Smartphone, Sparkles, Sun, Trash2, Wifi, WifiOff, X
 } from "lucide-react";
 import "../relay.css";
 
@@ -16,7 +17,7 @@ type PublicConfig = { googleEnabled: boolean; botConfigured: boolean };
 type Session = { state: string; method: string | null; expiresAt: string | null; qrDataUrl: string | null; pairingCode: string | null; message: string | null } | null;
 type LinkItem = { id: number; provider: string; number: string; label: string | null; linkStatus: "active" | "pending"; session: Session };
 type Locale = "ar" | "en";
-type Page = "overview" | "sessions" | "activity" | "bots" | "analytics" | "settings" | "help" | "admin";
+type Page = "overview" | "sessions" | "activity" | "bots" | "analytics" | "database" | "trash" | "settings" | "help" | "admin";
 type Copy = { [K in keyof typeof COPY.ar]: string };
 
 const orb = "/neo-relay-orb.webp";
@@ -24,6 +25,7 @@ const COPY = {
   ar: {
     brandLine: "مساحة اتصالات مستقلة", more: "المزيد", manage: "الإدارة", system: "النظام",
     overview: "نظرة عامة", sessions: "الجلسات", activity: "النشاط", bots: "البوتات الفرعية", admin: "لوحة الإدارة",
+    databaseTitle: "إدارة قواعد البيانات", trashTitle: "سلة المحذوفات",
     analytics: "التحليلات", settings: "الإعدادات", help: "المساعدة", workspace: "مساحة العمل",
     integrations: "الخدمات", whatsapp: "WhatsApp", telegramSoon: "Telegram · قريباً",
     safeSpace: "اتصالاتك تحت سيطرتك", safeSpaceText: "إدارة واضحة لجلساتك واتصالاتك من مكان واحد.",
@@ -80,6 +82,7 @@ const COPY = {
   en: {
     brandLine: "Private connection workspace", more: "More", manage: "Manage", system: "System",
     overview: "Overview", sessions: "Sessions", activity: "Activity", bots: "Sub-bots", admin: "Admin panel",
+    databaseTitle: "Database Management", trashTitle: "Trash",
     analytics: "Analytics", settings: "Settings", help: "Help", workspace: "Workspace",
     integrations: "Integrations", whatsapp: "WhatsApp", telegramSoon: "Telegram · Soon",
     safeSpace: "Your connections, under control", safeSpaceText: "A clear workspace for managing sessions and connections in one place.",
@@ -145,7 +148,7 @@ function StatCard({ icon, label, value, note, accent }: { icon: ReactNode; label
   return <article className="stat-card"><span className="stat-icon">{icon}</span><span className="stat-label">{label}</span><strong>{value}</strong><span className={accent ? "stat-note positive" : "stat-note"}>{accent && <Check size={13} />} {note}</span></article>;
 }
 function pageTitle(page: Page, t: Copy) {
-  return ({ overview: t.overview, sessions: t.sessions, activity: t.activity, bots: t.bots, analytics: t.analytics, settings: t.settings, help: t.help, admin: t.admin })[page];
+  return ({ overview: t.overview, sessions: t.sessions, activity: t.activity, bots: t.bots, analytics: t.analytics, database: t.databaseTitle, trash: t.trashTitle, settings: t.settings, help: t.help, admin: t.admin })[page];
 }
 
 export default function Relay() {
@@ -263,6 +266,8 @@ export default function Relay() {
     { id: "activity", label: t.activity, icon: <Activity size={18} />, group: "main" },
     { id: "bots", label: t.bots, icon: <Bot size={18} />, group: "manage" },
     { id: "analytics", label: t.analytics, icon: <BarChart3 size={18} />, group: "manage" },
+    { id: "database", label: t.databaseTitle, icon: <Database size={18} />, group: "manage" },
+    { id: "trash", label: t.trashTitle, icon: <Trash2 size={18} />, group: "manage" },
     { id: "settings", label: t.settings, icon: <Settings size={18} />, group: "system" },
     ...(user?.email.toLowerCase() === "nabilboubakri23@gmail.com" ? [{ id: "admin" as const, label: t.admin, icon: <ShieldCheck size={18} />, group: "system" as const }] : []),
     { id: "help", label: t.help, icon: <CircleHelp size={18} />, group: "system" }
@@ -339,6 +344,8 @@ export default function Relay() {
         {page === "activity" && <><div className="page-heading-row"><div><span className="eyebrow">{t.connections}</span><h1>{t.activity}</h1><p>{t.currentActivity}</p></div><span className="live-indicator"><i />{t.statusHint}</span></div><div className="info-banner"><Activity size={18} /><p>{t.activityNote}</p></div><div className="activity-list">{bots.length ? bots.map(bot => <article className="activity-item" key={bot.id}><span className={"activity-dot " + statusKind(bot)}>{statusKind(bot) === "connected" ? <Wifi size={16} /> : <Clock3 size={16} />}</span><div><b>{bot.label || t.whatsapp + " " + t.bot}</b><p><span dir="ltr">{bot.number}</span> · {t.currentState}: <strong>{statusLabel(bot)}</strong></p></div><small>{bot.session?.expiresAt ? t.sessionEnds + " " + new Date(bot.session.expiresAt).toLocaleTimeString(locale === "ar" ? "ar" : "en", { hour: "2-digit", minute: "2-digit" }) : t.lastKnownState}</small></article>) : <div className="empty-state"><h3>{t.noBots}</h3><p>{t.noBotsText}</p></div>}</div></>}
 
         {page === "analytics" && <><div className="page-heading-row"><div><span className="eyebrow">NEO RELAY</span><h1>{t.analytics}</h1><p>{t.analyticsIntro}</p></div><span className="analytics-total"><b>{bots.length}</b>{t.total}</span></div><div className="stats-row analytics-stats"><StatCard icon={<Bot size={19} />} label={t.totalBots} value={String(bots.length).padStart(2, "0")} note={t.centralManagement} /><StatCard icon={<Wifi size={19} />} label={t.online} value={String(connectedBots.length).padStart(2, "0")} note={pct(connectedBots.length) + "%"} accent /><StatCard icon={<Clock3 size={19} />} label={t.waiting} value={String(pendingBots.length).padStart(2, "0")} note={pct(pendingBots.length) + "%"} /><StatCard icon={<WifiOff size={19} />} label={t.offline} value={String(offlineBots.length).padStart(2, "0")} note={pct(offlineBots.length) + "%"} /></div><section className="analytics-card"><div className="section-heading"><div><span className="eyebrow">{t.connections}</span><h2>{t.distribution}</h2></div><span className="analytics-total"><b>{bots.length}</b>{t.total}</span></div><div className="distribution-row"><div><span className="legend-dot connected" />{t.online}</div><b>{pct(connectedBots.length)}%</b><div className="distribution-track"><i className="connected" style={{ width: pct(connectedBots.length) + "%" }} /></div></div><div className="distribution-row"><div><span className="legend-dot connecting" />{t.waiting}</div><b>{pct(pendingBots.length)}%</b><div className="distribution-track"><i className="connecting" style={{ width: pct(pendingBots.length) + "%" }} /></div></div><div className="distribution-row"><div><span className="legend-dot offline" />{t.offline}</div><b>{pct(offlineBots.length)}%</b><div className="distribution-track"><i className="offline" style={{ width: pct(offlineBots.length) + "%" }} /></div></div><p className="analytics-footnote">{t.analyticsIntro}</p></section></>}
+
+        {(page === "database" || page === "trash") && <StorageManager mode={page} locale={locale} />}
 
         {page === "settings" && <><div className="page-heading-row"><div><span className="eyebrow">{t.workspace}</span><h1>{t.settings}</h1><p>{t.settingsIntro}</p></div><span className="settings-badge"><Settings size={16} />{t.savedLocally}</span></div><div className="settings-layout">
           <section className="settings-card"><div className="settings-card-title"><span className="settings-icon"><Sun size={18} /></span><div><h2>{t.appearance}</h2><p>{t.settingsIntro}</p></div></div><SettingRow icon={darkMode ? <Moon size={18} /> : <Sun size={18} />} title={t.darkMode} description={t.darkModeDesc} value={darkMode} onChange={() => setDarkMode(v => !v)} /><SettingRow icon={<Command size={18} />} title={t.compactMode} description={t.compactModeDesc} value={compactMode} onChange={() => setCompactMode(v => !v)} /><SettingRow icon={<Menu size={18} />} title={t.sidebarMode} description={t.sidebarModeDesc} value={sidebarCollapsed} onChange={() => setSidebarCollapsed(v => !v)} /></section>

@@ -17,6 +17,7 @@ import {
   recordAdminAuthFailure,
 } from "../db";
 import { whatsappClient } from "../connectors/whatsappClient";
+import { permanentlyDeleteBotStorage } from "../botStorage";
 import { OWNER_EMAIL, isOwnerEmail } from "./access";
 import { currentUser, currentUserRaw, csrfOriginAllowed, digest } from "./session";
 
@@ -179,6 +180,11 @@ export function registerAdminRoutes(app: Express) {
         }
         if (!whatsappClient.configured()) return res.status(503).json({ error: "تعذر التحقق من إيقاف جلسة البوت؛ لم يُحذف الرابط." });
         await whatsappClient.stop(link.ownerNumber);
+        const stoppedSession = (await whatsappClient.status(link.ownerNumber)).session;
+        if (stoppedSession && !["stopped", "expired", "failed", "disconnected"].includes(stoppedSession.state)) {
+          return res.status(503).json({ error: "ما زالت جلسة البوت نشطة؛ لم يُحذف الرابط أو التخزين." });
+        }
+        await permanentlyDeleteBotStorage(input.id);
         await adminDeleteBotLink(input.id);
         return res.json({ ok: true });
       }
@@ -194,7 +200,14 @@ export function registerAdminRoutes(app: Express) {
       if (ownedLinks.length > 0 && !whatsappClient.configured()) {
         return res.status(503).json({ error: "تعذر التحقق من إيقاف جلسات البوت؛ لم يُحذف الحساب." });
       }
-      for (const link of ownedLinks) await whatsappClient.stop(link.ownerNumber);
+      for (const link of ownedLinks) {
+        await whatsappClient.stop(link.ownerNumber);
+        const session = (await whatsappClient.status(link.ownerNumber)).session;
+        if (session && !["stopped", "expired", "failed", "disconnected"].includes(session.state)) {
+          return res.status(503).json({ error: "ما زالت جلسة أحد البوتات نشطة؛ لم يُحذف الحساب أو التخزين." });
+        }
+      }
+      for (const link of ownedLinks) await permanentlyDeleteBotStorage(link.id);
       await adminDeleteRelayUser(input.userId);
       return res.json({ ok: true });
     } catch (error) {

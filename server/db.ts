@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
-import { and, eq, gt, lte, lt, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, lte, lt, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
 // @ts-ignore plain ESM helper shared with scripts/migrate.mjs
 import { mysqlOptions } from "../scripts/dbOptions.mjs";
-import { botLinks, relayAdminAuthAttempts, relayOauthStates, relaySessions, relayUsers, users, type BotLink, type InsertUser, type RelayUser, type User } from "../drizzle/schema";
+import { botKeyEnvelopes, botLinks, relayAdminAuthAttempts, relayOauthStates, relaySessions, relayUsers, users, type BotLink, type InsertUser, type RelayUser, type User } from "../drizzle/schema";
 
 const IDLE_TIMEOUT_MS = 240_000;
 const CONNECTION_LOST_CODES = new Set(["PROTOCOL_CONNECTION_LOST", "ECONNRESET", "EPIPE"]);
@@ -194,15 +194,75 @@ export async function consumeOAuthState(stateHash: string) {
 export async function listBotLinks(userId: number): Promise<BotLink[]> {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-  await db.delete(botLinks).where(and(eq(botLinks.linkStatus, "pending"), lte(botLinks.pendingExpiresAt, new Date())));
-  return db.select().from(botLinks).where(eq(botLinks.userId, userId));
+  await db.delete(botLinks).where(and(eq(botLinks.linkStatus, "pending"), isNull(botLinks.deletedAt), lte(botLinks.pendingExpiresAt, new Date())));
+  return db.select().from(botLinks).where(and(eq(botLinks.userId, userId), isNull(botLinks.deletedAt)));
 }
 
 export async function findBotLinkByOwnerNumber(ownerNumber: string): Promise<BotLink | undefined> {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
-  await db.delete(botLinks).where(and(eq(botLinks.ownerNumber, ownerNumber), eq(botLinks.linkStatus, "pending"), lte(botLinks.pendingExpiresAt, new Date())));
+  await db.delete(botLinks).where(and(eq(botLinks.ownerNumber, ownerNumber), eq(botLinks.linkStatus, "pending"), isNull(botLinks.deletedAt), lte(botLinks.pendingExpiresAt, new Date())));
   return (await db.select().from(botLinks).where(eq(botLinks.ownerNumber, ownerNumber)).limit(1))[0];
+}
+
+export async function findOwnedBotLink(userId: number, id: number, includeTrash = false): Promise<BotLink | undefined> {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const conditions = [eq(botLinks.userId, userId), eq(botLinks.id, id)];
+  if (!includeTrash) conditions.push(isNull(botLinks.deletedAt));
+  return (await db.select().from(botLinks).where(and(...conditions)).limit(1))[0];
+}
+
+export async function listTrashedBotLinks(userId: number): Promise<BotLink[]> {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.select().from(botLinks).where(and(eq(botLinks.userId, userId), isNotNull(botLinks.deletedAt)));
+}
+
+export async function markBotLinkConnected(userId: number, id: number, connectedAt: Date): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.update(botLinks).set({ lastConnectedAt: connectedAt }).where(and(
+    eq(botLinks.userId, userId), eq(botLinks.id, id), isNull(botLinks.deletedAt),
+    sql`(${botLinks.lastConnectedAt} IS NULL OR ${botLinks.lastConnectedAt} < ${connectedAt})`,
+  ));
+}
+
+export async function moveBotLinkToTrash(userId: number, id: number, previousStatus?: string): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  const link = await findOwnedBotLink(userId, id);
+  if (!link) throw new Error("BOT_LINK_NOT_FOUND");
+  await db.update(botLinks).set({
+    deletedAt: new Date(),
+    statusBeforeTrash: (previousStatus || link.linkStatus).slice(0, 16),
+    linkStatus: "active",
+    pendingExpiresAt: null,
+  }).where(and(eq(botLinks.userId, userId), eq(botLinks.id, id), isNull(botLinks.deletedAt)));
+}
+
+export async function restoreBotLinkFromTrash(userId: number, id: number): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.update(botLinks).set({ deletedAt: null, statusBeforeTrash: null, linkStatus: "active", pendingExpiresAt: null }).where(and(
+    eq(botLinks.userId, userId), eq(botLinks.id, id), isNotNull(botLinks.deletedAt),
+  ));
+}
+
+export async function getBotKeyEnvelope(botLinkId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return (await db.select().from(botKeyEnvelopes).where(eq(botKeyEnvelopes.botLinkId, botLinkId)).limit(1))[0];
+}
+
+export async function saveBotKeyEnvelopeIfAbsent(input: {
+  botLinkId: number; wrappedKey: string; nonce: string; authTag: string; keyVersion: number;
+}): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.insert(botKeyEnvelopes).values(input).onDuplicateKeyUpdate({
+    set: { botLinkId: sql`${botKeyEnvelopes.botLinkId}` },
+  });
 }
 
 export async function createPendingBotLink(input: { userId: number; ownerNumber: string; provider: "whatsapp"; label?: string | null; pendingExpiresAt: Date }): Promise<BotLink> {

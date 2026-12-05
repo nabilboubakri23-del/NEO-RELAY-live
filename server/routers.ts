@@ -1,9 +1,22 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { activateBotLink, deleteBotLink, findBotLinkByOwnerNumber, listBotLinks, createPendingBotLink, releasePendingBotLink } from "./db";
+import {
+  activateBotLink,
+  deleteBotLink,
+  findBotLinkByOwnerNumber,
+  findOwnedBotLink,
+  listBotLinks,
+  listTrashedBotLinks,
+  markBotLinkConnected,
+  moveBotLinkToTrash,
+  createPendingBotLink,
+  releasePendingBotLink,
+  restoreBotLinkFromTrash,
+} from "./db";
 import { revokeAdminSession } from "./auth/admin";
 import { revokeCurrentSession, publicUser } from "./auth/session";
 import { whatsappClient, type RemoteSession } from "./connectors/whatsappClient";
+import { getBotStorageStatus, initializeBotStorage, permanentlyDeleteBotStorage } from "./botStorage";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 
 function maskNumber(number: string) { return number.length < 6 ? "••••" : `${number.slice(0, 3)}••••${number.slice(-3)}`; }
@@ -14,6 +27,64 @@ function publicSession(session: RemoteSession | null) {
 async function sessionFor(ownerNumber: string) {
   if (!whatsappClient.configured()) return null;
   try { return (await whatsappClient.status(ownerNumber)).session; } catch { return null; }
+}
+function connectedAt(session: RemoteSession | null): Date | null {
+  if (session?.state !== "connected" || !session.createdAt) return null;
+  const value = new Date(session.createdAt);
+  return Number.isNaN(value.getTime()) ? null : value;
+}
+function publicStorageStatus(status: Awaited<ReturnType<typeof getBotStorageStatus>>) {
+  return { ...status, lastUpdatedAt: status.lastUpdatedAt?.toISOString() ?? null };
+}
+
+async function requireBotStopped(ownerNumber: string) {
+  if (!whatsappClient.configured()) {
+    throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "تعذر التحقق من إيقاف جلسة البوت؛ لم يُنقل البوت إلى المحذوفات." });
+  }
+  try {
+    const previousSession = (await whatsappClient.status(ownerNumber)).session;
+    await whatsappClient.stop(ownerNumber);
+    const session = (await whatsappClient.status(ownerNumber)).session;
+    if (session && !["stopped", "expired", "failed", "disconnected"].includes(session.state)) {
+      throw new Error("BOT_SESSION_STILL_ACTIVE");
+    }
+    return previousSession?.state?.slice(0, 16) || "disconnected";
+  } catch {
+    throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "تعذر تأكيد إيقاف جلسة WhatsApp؛ لم يُنقل البوت إلى المحذوفات." });
+  }
+}
+
+async function trashOwnedBot(userId: number, id: number) {
+  const link = await findOwnedBotLink(userId, id);
+  if (!link) throw new TRPCError({ code: "NOT_FOUND" });
+  const previousStatus = await requireBotStopped(link.ownerNumber);
+  await moveBotLinkToTrash(userId, id, previousStatus);
+  return { ok: true } as const;
+}
+
+async function restoreOwnedBot(userId: number, id: number) {
+  const link = await findOwnedBotLink(userId, id, true);
+  if (!link?.deletedAt) throw new TRPCError({ code: "NOT_FOUND" });
+  await restoreBotLinkFromTrash(userId, id);
+  return { ok: true } as const;
+}
+
+async function permanentlyDeleteOwnedBot(userId: number, id: number) {
+  const link = await findOwnedBotLink(userId, id, true);
+  if (!link?.deletedAt) throw new TRPCError({ code: "NOT_FOUND" });
+  try {
+    await permanentlyDeleteBotStorage(id);
+    await deleteBotLink(userId, id);
+  } catch (error) {
+    const code = (error as { message?: unknown } | null)?.message;
+    throw new TRPCError({
+      code: "SERVICE_UNAVAILABLE",
+      message: code === "BOT_STORAGE_NOT_CONFIGURED"
+        ? "يلزم إعداد اتصال التخزين الخارجي قبل الحذف النهائي؛ بقيت البيانات في المحذوفات."
+        : "تعذر إكمال الحذف النهائي؛ بقي سجل البوت في المحذوفات حتى لا تضيع إمكانية المحاولة مجدداً.",
+    });
+  }
+  return { ok: true } as const;
 }
 
 export const appRouter = router({
@@ -30,6 +101,8 @@ export const appRouter = router({
       const links = await listBotLinks(ctx.user.id);
       return Promise.all(links.map(async link => {
         const session = await sessionFor(link.ownerNumber);
+        const since = connectedAt(session);
+        if (since) await markBotLinkConnected(ctx.user.id, link.id, since);
         if (link.linkStatus === "pending" && session?.state === "connected") await activateBotLink(ctx.user.id, link.id);
         if (link.linkStatus === "pending" && ["failed", "stopped", "expired"].includes(session?.state ?? "")) await releasePendingBotLink(ctx.user.id, link.id);
         return { id: link.id, provider: link.provider, number: maskNumber(link.ownerNumber), label: link.label, createdAt: link.createdAt, linkStatus: session?.state === "connected" ? "active" : link.linkStatus, session: publicSession(session) };
@@ -38,6 +111,7 @@ export const appRouter = router({
     start: protectedProcedure.input(z.object({ ownerNumber: z.string().regex(/^\+?[1-9]\d{6,14}$/), method: z.enum(["qr", "phone"]), label: z.string().trim().max(80).optional() })).mutation(async ({ ctx, input }) => {
       const number = input.ownerNumber.replace(/^\+/, "");
       const existing = await findBotLinkByOwnerNumber(number);
+      if (existing?.deletedAt) throw new TRPCError({ code: "CONFLICT", message: "هذا البوت في المحذوفات؛ استعده أولاً قبل إعادة الربط." });
       if (existing && existing.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "هذا الرقم مرتبط بحساب آخر." });
       let link = existing;
       if (!link) {
@@ -47,6 +121,7 @@ export const appRouter = router({
           link = await createPendingBotLink({ userId: ctx.user.id, ownerNumber: number, provider: "whatsapp", label: input.label ?? null, pendingExpiresAt: new Date(Date.now() + 10 * 60_000) });
         } catch {
           const claimed = await findBotLinkByOwnerNumber(number);
+          if (claimed?.deletedAt) throw new TRPCError({ code: "CONFLICT", message: "هذا البوت في المحذوفات؛ استعده أولاً قبل إعادة الربط." });
           if (claimed?.userId !== ctx.user.id) throw new TRPCError({ code: "CONFLICT", message: "بدأ ربط هذا الرقم من حساب آخر؛ تنتهي المطالبة المؤقتة خلال عشر دقائق." });
           link = claimed;
         }
@@ -54,6 +129,8 @@ export const appRouter = router({
       try {
         const result = await whatsappClient.start(number, input.method);
         if (result.session?.state === "connected" && link?.linkStatus === "pending") await activateBotLink(ctx.user.id, link.id);
+        const since = connectedAt(result.session);
+        if (since && link) await markBotLinkConnected(ctx.user.id, link.id, since);
         return { number: maskNumber(number), linkStatus: result.session?.state === "connected" ? "active" : "pending", session: publicSession(result.session), ok: true };
       } catch (error) {
         if (link?.linkStatus === "pending") await releasePendingBotLink(ctx.user.id, link.id).catch(() => {});
@@ -63,28 +140,69 @@ export const appRouter = router({
       }
     }),
     status: protectedProcedure.input(z.object({ id: z.number().int().positive() })).query(async ({ ctx, input }) => {
-      const links = await listBotLinks(ctx.user.id);
-      const link = links.find(item => item.id === input.id);
+      const link = await findOwnedBotLink(ctx.user.id, input.id);
       if (!link) throw new TRPCError({ code: "NOT_FOUND" });
       const session = await sessionFor(link.ownerNumber);
+      const since = connectedAt(session);
+      if (since) await markBotLinkConnected(ctx.user.id, link.id, since);
       if (link.linkStatus === "pending" && session?.state === "connected") await activateBotLink(ctx.user.id, link.id);
       if (link.linkStatus === "pending" && ["failed", "stopped", "expired"].includes(session?.state ?? "")) await releasePendingBotLink(ctx.user.id, link.id);
       return { linkStatus: session?.state === "connected" ? "active" : link.linkStatus, session: publicSession(session) };
     }),
     stop: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
-      const link = (await listBotLinks(ctx.user.id)).find(item => item.id === input.id);
+      const link = await findOwnedBotLink(ctx.user.id, input.id);
       if (!link) throw new TRPCError({ code: "NOT_FOUND" });
       try { await whatsappClient.stop(link.ownerNumber); }
       catch { throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "تعذر إيقاف الجلسة من خادم البوت." }); }
       if (link.linkStatus === "pending") await releasePendingBotLink(ctx.user.id, link.id);
       return { ok: true };
     }),
-    unlink: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
-      const link = (await listBotLinks(ctx.user.id)).find(item => item.id === input.id);
+    unlink: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ ctx, input }) => trashOwnedBot(ctx.user.id, input.id)),
+    trash: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ ctx, input }) => trashOwnedBot(ctx.user.id, input.id)),
+    restore: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ ctx, input }) => restoreOwnedBot(ctx.user.id, input.id)),
+    permanentlyDelete: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ ctx, input }) => permanentlyDeleteOwnedBot(ctx.user.id, input.id)),
+    databaseList: protectedProcedure.query(async ({ ctx }) => {
+      const links = await listBotLinks(ctx.user.id);
+      return Promise.all(links.map(async link => {
+        const storage = await getBotStorageStatus(link.id);
+        return {
+          id: link.id,
+          name: link.label || `WhatsApp bot ${link.id}`,
+          number: maskNumber(link.ownerNumber),
+          createdAt: link.createdAt.toISOString(),
+          linkStatus: link.linkStatus,
+          ...publicStorageStatus(storage),
+        };
+      }));
+    }),
+    databaseInitialize: protectedProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
+      const link = await findOwnedBotLink(ctx.user.id, input.id);
       if (!link) throw new TRPCError({ code: "NOT_FOUND" });
-      try { if (whatsappClient.configured()) await whatsappClient.stop(link.ownerNumber); } catch { throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "تعذر إيقاف الجلسة؛ لم يُحذف الربط." }); }
-      await deleteBotLink(ctx.user.id, link.id);
-      return { ok: true };
+      try {
+        const status = await initializeBotStorage(link.id);
+        return { ok: true, status: publicStorageStatus(status) };
+      } catch (error) {
+        const code = (error as { message?: unknown } | null)?.message;
+        const message = code === "BOT_STORAGE_NOT_CONFIGURED" || code === "BOT_STORAGE_MASTER_KEY_INVALID"
+          ? "أضف اتصال TiDB الخارجي ومفتاح BOT_DATA_MASTER_KEY إلى أسرار الخادم أولاً."
+          : "تعذر تهيئة قاعدة البوت؛ تحقق من صلاحية إنشاء قواعد البيانات واتصال TiDB.";
+        throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message });
+      }
+    }),
+    trashList: protectedProcedure.query(async ({ ctx }) => {
+      const links = await listTrashedBotLinks(ctx.user.id);
+      return Promise.all(links.map(async link => {
+        const storage = await getBotStorageStatus(link.id);
+        return {
+          id: link.id,
+          name: link.label || `WhatsApp bot ${link.id}`,
+          number: maskNumber(link.ownerNumber),
+          deletedAt: link.deletedAt?.toISOString() ?? new Date(0).toISOString(),
+          lastConnectedAt: link.lastConnectedAt?.toISOString() ?? null,
+          statusBeforeTrash: link.statusBeforeTrash || link.linkStatus,
+          ...publicStorageStatus(storage),
+        };
+      }));
     }),
   }),
 });
