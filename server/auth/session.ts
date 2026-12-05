@@ -9,9 +9,9 @@ const scrypt = promisify(nodeScrypt);
 export const RELAY_SESSION_COOKIE_NAME = "neo_relay_session";
 const SESSION_DAYS = 7;
 
-export type PublicUser = Pick<RelayUser, "id" | "email" | "name" | "createdAt">;
+export type PublicUser = Pick<RelayUser, "id" | "email" | "name" | "createdAt"> & { isAdmin: boolean; hasPassword: boolean };
 export function publicUser(user: RelayUser): PublicUser {
-  return { id: user.id, email: user.email, name: user.name, createdAt: user.createdAt };
+  return { id: user.id, email: user.email, name: user.name, createdAt: user.createdAt, isAdmin: isOwnerEmail(user.email), hasPassword: Boolean(user.passwordHash) };
 }
 export function digest(value: string): string {
   return createHash("sha256").update(value).digest("hex");
@@ -44,7 +44,6 @@ function cookieValue(req: Request): string | undefined {
   return undefined;
 }
 export async function issueSession(res: Response, user: RelayUser): Promise<void> {
-  if (!isOwnerEmail(user.email)) throw new Error("ACCOUNT_NOT_ALLOWED");
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
   await createSession({ tokenHash: digest(token), userId: user.id, expiresAt });
@@ -57,8 +56,7 @@ export async function currentUserRaw(req: Request): Promise<RelayUser | null> {
   return found?.user ?? null;
 }
 export async function currentUser(req: Request): Promise<RelayUser | null> {
-  const user = await currentUserRaw(req);
-  return user && isOwnerEmail(user.email) ? user : null;
+  return currentUserRaw(req);
 }
 export async function revokeCurrentSession(req: Request, res: Response): Promise<void> {
   const token = cookieValue(req);

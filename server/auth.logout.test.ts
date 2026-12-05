@@ -16,7 +16,7 @@ function createAuthContext(origin = "https://relay.example"): { ctx: TrpcContext
 
   const user: AuthenticatedUser = {
     id: 1,
-    email: "nabilboubakri23@gmail.com",
+    email: "user@example.com",
     name: "Sample User",
     passwordHash: null,
     googleSub: null,

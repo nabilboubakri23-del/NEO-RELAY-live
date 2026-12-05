@@ -36,6 +36,13 @@
       "when": 1796494705356,
       "tag": "0004_bot_storage_trash",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1796499670491,
+      "tag": "0005_email_verification_codes",
+      "breakpoints": true
     }
   ]
 }

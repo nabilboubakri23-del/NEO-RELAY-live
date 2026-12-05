@@ -18,7 +18,7 @@ import {
 } from "../db";
 import { whatsappClient } from "../connectors/whatsappClient";
 import { permanentlyDeleteBotStorage } from "../botStorage";
-import { OWNER_EMAIL, isOwnerEmail } from "./access";
+import { isOwnerEmail } from "./access";
 import { currentUser, currentUserRaw, csrfOriginAllowed, digest } from "./session";
 
 const ADMIN_COOKIE = "neo_relay_admin";
@@ -153,7 +153,7 @@ export function registerAdminRoutes(app: Express) {
         }
         return { ...link, session, statusError };
       }));
-      return res.json({ ownerEmail: OWNER_EMAIL, counts: { users: users.length, links: links.length, appSessions: sessions.length }, users, sessions, links: botSessions });
+      return res.json({ ownerEmail: (await currentUser(req))?.email ?? null, counts: { users: users.length, links: links.length, appSessions: sessions.length }, users, sessions, links: botSessions });
     } catch {
       return res.status(503).json({ error: "تعذر تحميل بيانات الإدارة." });
     }
